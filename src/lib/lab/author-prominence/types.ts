@@ -61,6 +61,7 @@ export interface ProminenceDetailManifest {
 	path_pattern: string;
 	book_limit: number;
 	recognition_record_limit: number;
+	recognition_grouping: 'rank';
 	peak_method: string;
 	peak_weight_quantum: number;
 	generated_utc: string;
@@ -70,13 +71,13 @@ export interface ProminenceDetailManifest {
 /** Raw positional values are confined to the detail-data module. */
 export type ProminenceDetailBookTuple = [bookId: string, title: string];
 export type ProminenceRecognitionReceiptTuple = [
-	workTitle: string,
+	workTitle: string | null,
 	awardName: string,
 	year: number | null,
-	status: string
+	status: RecognitionStatus
 ];
-export type ProminenceRecognitionTierTuple = [
-	tier: number,
+export type ProminenceRecognitionGroupTuple = [
+	rank: number,
 	receipts: ProminenceRecognitionReceiptTuple[]
 ];
 export type ProminenceDetailRow = [
@@ -85,7 +86,7 @@ export type ProminenceDetailRow = [
 	catalogueYears: [number, number] | null,
 	genres: string[],
 	books: ProminenceDetailBookTuple[],
-	recognition: ProminenceRecognitionTierTuple[]
+	recognition: ProminenceRecognitionGroupTuple[]
 ];
 
 /** The wire shape of one detail shard. Rows are normalized before they reach components. */
@@ -101,14 +102,14 @@ export interface AuthorBook {
 	title: string;
 }
 
-export type RecognitionStatus = 'win' | 'shortlist' | 'longlist' | 'nominee' | 'honor';
+export type RecognitionStatus = 'win' | 'nominee';
 
 export interface RecognitionReceipt {
-	workTitle: string;
+	workTitle: string | null;
 	awardName: string;
 	year: number | null;
-	status: string;
-	tier: number;
+	status: RecognitionStatus;
+	rank: number;
 }
 
 /** Positional detail rows become this stable, named view model at the data boundary. */
@@ -152,7 +153,6 @@ export interface ProminenceManifest {
 		index_is_calibrated_elo: boolean;
 		mode: string;
 		/** Optional provenance; the scored recognition values are already materialized. */
-		tier_weights?: number[];
 		/** Optional eligibility provenance; the release disclosure remains authoritative copy. */
 		gate?: {
 			min_books?: number;
@@ -194,9 +194,7 @@ export interface Population {
 	z: Float64Array[];
 	hasRecognition: Uint8Array;
 	nBooks: Int32Array;
-	/** Best effective award tier, 1 (most selective) to 5. `0` stands for "none recorded". */
-	bestTier: Int8Array;
-	/** Total awards across all tiers — not the count at `bestTier`. */
+	/** Total recorded awards. */
 	nAwards: Int32Array;
 	/** Descriptive only; never enters the score. `NaN` when the release omits it. */
 	concentration: Float64Array;

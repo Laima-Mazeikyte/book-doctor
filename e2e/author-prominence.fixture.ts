@@ -1,5 +1,7 @@
 import { expect, test as base, type Page } from '@playwright/test';
 
+export const MILNE_AUTHOR_PARAM = 'v4-261127:A.A. Milne';
+
 export const test = base.extend({
 	page: async ({ page }, use, testInfo) => {
 		const pageErrors: string[] = [];

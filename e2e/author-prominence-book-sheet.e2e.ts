@@ -1,5 +1,10 @@
 import { expect } from '@playwright/test';
-import { openProminence, selectAuthorBySearch, test } from './author-prominence.fixture';
+import {
+	MILNE_AUTHOR_PARAM,
+	openProminence,
+	selectAuthorBySearch,
+	test
+} from './author-prominence.fixture';
 
 type CatalogMode = 'success' | 'fail-first';
 
@@ -48,7 +53,8 @@ async function openAuthorInspector(page: import('@playwright/test').Page): Promi
 
 async function openDeepLinkedAuthorInspector(page: import('@playwright/test').Page): Promise<void> {
 	await openProminence(page);
-	await page.goto('/lab/author-prominence?lens=Balanced&author=v3%3AA.A.%20Milne', {
+	const query = new URLSearchParams({ lens: 'Balanced', author: MILNE_AUTHOR_PARAM });
+	await page.goto(`/lab/author-prominence?${query}`, {
 		waitUntil: 'domcontentloaded',
 		timeout: 60_000
 	});
@@ -69,7 +75,9 @@ test.describe('author prominence book summary sheet', () => {
 		await openAuthorInspector(page);
 		const cover = page.locator('.prominence-cover__button').first();
 		await expect(cover).toBeVisible();
-		await expect.poll(() => new URL(page.url()).searchParams.get('author')).toBe('v3:A.A. Milne');
+		await expect
+			.poll(() => new URL(page.url()).searchParams.get('author'))
+			.toBe(MILNE_AUTHOR_PARAM);
 		const authorUrl = page.url();
 		expect(catalog.requests()).toBe(0);
 

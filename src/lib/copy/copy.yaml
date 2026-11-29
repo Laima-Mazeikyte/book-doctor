@@ -5,7 +5,7 @@ en:
     checkAgain: 'Check again'
     uncertainCorrection: 'We could not confirm whether your proposal changed. Your draft is preserved. Reload proposals to check before submitting again.'
     uncertainSignOut: 'We could not confirm sign-out. Your session may still be active. Please try signing out again.'
-    uncertainAccount: 'We could not confirm whether this completed. Check your account or email before trying again.'
+    uncertainAccount: '[COPY: uncertain-account]'
     uncertainReport: 'We could not confirm whether your report was received. Your text is preserved; please avoid submitting it again now.'
     uncertainSearch: 'We could not confirm whether this search started. Check your recent requests before starting another search.'
     uncertainRecommendations: 'We could not confirm whether your request started. Check your recommendations before starting another request.'
@@ -651,13 +651,14 @@ en:
     recommendationBenchmark:
       title: 'Recommendation benchmark'
       metaDescription: 'We hid one five-star book from each of 200 real reading histories and asked recommenders to find it.'
-      lead: 'We took 200 real reading histories, hid one book each reader rated five stars, and asked recommenders for a personalized list of ten books. How often was the hidden favorite among them?'
+      lead: 'We took real reading histories, hid one book each reader rated five stars, and asked recommenders for a personalized list of ten books. How often was the hidden favorite among them?'
       loading: 'Loading the benchmark…'
       footer: 'Release {{version}}'
       systems:
         ours: 'Unread'
         hardcover: 'Hardcover'
         chatgpt: 'ChatGPT'
+        opus55: 'Claude'
       populations:
         all: '{{count}} readers ({{min}}–{{max}} rated books)'
         shorter: '{{count}} users with shorter reading histories ({{min}}–{{max}} rated books)'
@@ -732,6 +733,8 @@ en:
         chatgptBefore: 'collected in September 2026. It read each history as a CSV file along with the'
         chatgptPrompt: 'prompt'
         chatgptAfter: ', asking for ten books the reader would rate five stars.'
+        opus55Name: 'Opus 5.5 High'
+        opus55Method: 'collected in September 2026. Method identical as for ChatGPT.'
         scoringHeading: 'Keeping score'
         scoring: 'Books were aligned between databases. A title counts if it is the hidden book, allowing for spelling variants, and a collection counts if it contains it.'
         certaintyHeading: 'How sure we can be'

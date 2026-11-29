@@ -3,7 +3,7 @@ import { bookCharacteristics, characteristicsFromLabels } from './characteristic
 import type { CharacteristicRow } from './characteristics';
 
 export interface BookAward {
-	tier: 1 | 2 | 3 | 4 | 5;
+	rank: number;
 	name: string;
 	status: 'winner' | 'nominee';
 	year: number | null;
@@ -97,35 +97,23 @@ export function normalizeAwards(value: unknown): BookAward[] {
 				!object(entry) ||
 				typeof entry.name !== 'string' ||
 				!entry.name.trim() ||
-				typeof entry.tier !== 'number' ||
-				![1, 2, 3, 4, 5].includes(entry.tier) ||
-				!['winner', 'nominee'].includes(entry.status as string)
+				(entry.status !== 'winner' && entry.status !== 'nominee')
 			)
 				return [];
+			const { rank, year } = entry;
+			if (typeof rank !== 'number' || !Number.isSafeInteger(rank) || rank < 1) return [];
 			if (
-				entry.year !== null &&
-				(typeof entry.year !== 'number' ||
-					!Number.isInteger(entry.year) ||
-					entry.year < -2147483648 ||
-					entry.year > 2147483647)
+				year !== null &&
+				(typeof year !== 'number' ||
+					!Number.isInteger(year) ||
+					year < -2147483648 ||
+					year > 2147483647)
 			)
 				return [];
-			const year = entry.year as number | null;
-			return [
-				{
-					tier: entry.tier as BookAward['tier'],
-					name: entry.name.trim(),
-					status: entry.status as BookAward['status'],
-					year
-				}
-			];
+			return [{ rank, name: entry.name.trim(), status: entry.status, year }];
 		})
 		.sort(
-			(a, b) =>
-				a.tier - b.tier ||
-				Number(a.status === 'nominee') - Number(b.status === 'nominee') ||
-				(b.year ?? -Infinity) - (a.year ?? -Infinity) ||
-				a.name.localeCompare(b.name, 'en')
+			(a, b) => a.rank - b.rank || Number(a.status === 'nominee') - Number(b.status === 'nominee')
 		);
 }
 

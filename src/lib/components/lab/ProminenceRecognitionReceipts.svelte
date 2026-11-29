@@ -18,13 +18,14 @@
 	<section class="prominence-recognitions" data-testid="prominence-recognitions">
 		<h3>{t('lab.authorProminence.detail.recordedRecognitions')}</h3>
 		<ul class="prominence-recognitions__works">
-			{#each works as work (work.title)}
+			{#each works as work (work)}
 				<li>
-					<strong>{work.title}</strong>
+					{#if work.title !== null}<strong>{work.title}</strong>{/if}
 					<ul class="prominence-recognitions__receipts">
 						{#each work.receipts as receipt, index (`${receipt.awardName}-${receipt.year}-${receipt.status}-${index}`)}
 							<li>
 								<span>{receipt.awardName}</span>
+								<span>Award rank #{receipt.rank}</span>
 								{#if receipt.year !== null}<span>{receipt.year}</span>{/if}
 								<span class="prominence-recognitions__status"
 									>{recognitionStatusLabel(receipt.status)}</span

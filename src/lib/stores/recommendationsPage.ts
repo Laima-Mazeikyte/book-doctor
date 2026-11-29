@@ -1,5 +1,4 @@
-import type { FlavorEvidence } from '$lib/recommendations/flavorGroups';
-import type { FlavorGroups } from '$lib/recommendations/flavorGroups';
+import type { FlavorEvidenceForDisplay, FlavorGroups } from '$lib/recommendations/flavorGroups';
 import type { DimensionMatchSnapshotsByBookId } from '$lib/recommendations/dimensionMatches';
 import { get, writable } from 'svelte/store';
 import type { Book } from '$lib/types/book';
@@ -16,7 +15,7 @@ export type RecommendationRunData = {
 };
 
 export type RecommendationsUniquePayload = {
-	flavorEvidenceByBookId?: Record<string, FlavorEvidence>;
+	flavorEvidenceByBookId?: Record<string, FlavorEvidenceForDisplay>;
 	flavorReferenceBooksById?: Record<string, Book>;
 	books: Book[];
 	hasRuns: boolean;

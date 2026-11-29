@@ -9,6 +9,7 @@ export default defineConfig({
 		// Listen on all local interfaces so http://book-doctor.test:<port> works
 		// when that name is mapped to 127.0.0.1 in /etc/hosts (no secrets here).
 		host: true,
+		fs: { allow: ['temp/recommendation-benchmark-staging'] },
 		// Vite 7+ rejects unknown Host headers unless listed here.
 		allowedHosts: ['book-doctor.test']
 	},

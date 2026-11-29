@@ -76,7 +76,7 @@ const manifest = (version, count) => ({
 	}
 });
 const award = {
-	tier: 1,
+	rank: 1,
 	name: "Readers' Choice $annotation_guard$; --",
 	status: 'winner',
 	year: null
@@ -156,6 +156,7 @@ grant select,update on books to service_role;`);
 	const legacyPayload = user('select public.get_rate_feed_bootstrap(50);');
 	sql(read('supabase/migrations/20261025000000_book_annotations.sql'));
 	sql(read('supabase/migrations/20261025010000_annotated_book_reads.sql'));
+	sql(read('supabase/migrations/20261129000000_ranked_book_awards.sql'));
 	assert.equal(definitions(), before);
 	assert.deepEqual(user('select public.get_rate_feed_bootstrap(50);'), legacyPayload);
 	checks.push(
@@ -450,7 +451,7 @@ create trigger annotation_diagnostic_guard before update on books for each row e
 	);
 
 	assert.throws(
-		() => prepare('bad-award', [{ ...row(2), awards: [{ ...award, tier: 0 }] }]),
+		() => prepare('bad-award', [{ ...row(2), awards: [{ ...award, rank: 0 }] }]),
 		/Invalid award/
 	);
 	assert.throws(
@@ -469,7 +470,7 @@ create trigger annotation_diagnostic_guard before update on books for each row e
 	const invalid = prepare('atomic-test', [row(2), row(3)]);
 	for (const file of invalid.files.slice(0, -1)) sql(file.sql);
 	sql(
-		`update private.book_annotation_import_rows set record=jsonb_set(record,'{awards}', '[{"tier":9,"name":"Invalid","status":"winner","year":null}]') where export_version='atomic-test' and book_id='${id(3)}';`
+		`update private.book_annotation_import_rows set record=jsonb_set(record,'{awards}', '[{"name":"Invalid","status":"winner","year":null}]') where export_version='atomic-test' and book_id='${id(3)}';`
 	);
 	assert.equal(preview('atomic-test').invalid_annotation_rows, 1);
 	assert.equal(preview('atomic-test').ready_to_apply, false);
@@ -479,6 +480,24 @@ create trigger annotation_diagnostic_guard before update on books for each row e
 		sql("select state from private.book_annotation_exports where export_version='atomic-test';"),
 		'staging'
 	);
+	const rankedAward = { ...award, rank: 42 };
+	apply(prepare('ranked-award-test', [{ ...row(2), awards: [rankedAward, award] }]));
+	assert.deepEqual(JSON.parse(sql(`select awards from books where book_id='${id(2)}';`)), [
+		rankedAward,
+		award
+	]);
+	assert.throws(
+		() => prepare('invalid-rank', [{ ...row(2), awards: [{ ...rankedAward, rank: 1.5 }] }]),
+		/Invalid award rank/
+	);
+	for (const invalidRank of [undefined, '42', 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+		const invalidAwards = JSON.stringify([{ ...rankedAward, rank: invalidRank }]);
+		assert.equal(
+			sql(`select private.valid_book_annotation_awards(${quote(invalidAwards)}::jsonb);`),
+			'f'
+		);
+	}
+	checks.push('Ranked awards publish and missing or invalid ranks are rejected');
 	checks.push(
 		'Invalid files are rejected before generation; database validation rolls back an invalid publication without losing previous data'
 	);

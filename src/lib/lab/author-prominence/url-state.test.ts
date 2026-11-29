@@ -17,6 +17,7 @@ const manifest: ProminenceManifest = {
 		path_pattern: 'details/{shard}.json',
 		book_limit: 4,
 		recognition_record_limit: 5,
+		recognition_grouping: 'rank',
 		peak_method: 'grid_1pct',
 		peak_weight_quantum: 0.01,
 		generated_utc: '2026-01-01T00:00:00Z'
@@ -35,7 +36,6 @@ const manifest: ProminenceManifest = {
 		index_scale: 1,
 		index_is_calibrated_elo: false,
 		mode: 'prominence',
-		tier_weights: [1],
 		gate: { min_books: 1 }
 	},
 	presets: [
@@ -61,7 +61,6 @@ const population: Population = {
 	z: [Float64Array.from([0, 0]), Float64Array.from([0, 0]), Float64Array.from([0, 0])],
 	hasRecognition: Uint8Array.from([0, 0]),
 	nBooks: new Int32Array(2),
-	bestTier: new Int8Array(2),
 	nAwards: new Int32Array(2),
 	concentration: new Float64Array(2)
 };

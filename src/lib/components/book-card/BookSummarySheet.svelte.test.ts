@@ -85,6 +85,24 @@ it('renders HTML-like book fields as text rather than executable markup', async 
 	expect(document.querySelector('img[src="x"]')).toBeNull();
 });
 
+it('omits awards from the summary sheet even when the book has award data', async () => {
+	const rendered = render(BookSummarySheet, {
+		state: {
+			kind: 'ready',
+			book: {
+				...book,
+				awards: [{ rank: 42, name: 'Example Award', status: 'nominee', year: 2019 }]
+			},
+			trigger: trigger()
+		},
+		onClose: vi.fn()
+	});
+	await expect.element(rendered.getByText('A complete summary', { exact: true })).toBeVisible();
+	await expect
+		.element(rendered.getByRole('heading', { name: 'Awards', exact: true }))
+		.not.toBeInTheDocument();
+});
+
 it('links the title directly to the full page and leaves corrections on that page', async () => {
 	authStore.setSession({
 		access_token: 'token',

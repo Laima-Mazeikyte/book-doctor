@@ -364,9 +364,23 @@ describe('shortlist page auth loading', () => {
 	});
 	it('keeps empty groups navigable and loops between the first and last group', async () => {
 		authStore.setSession(session('user-1', 'token-1'));
-		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(recommendationsResponse('Overall book')));
+		const response = recommendationsResponse('Overall book');
+		const payload = await response.json();
+		payload.flavor_groups.groups[1].reason = 'insufficient_dated_positive_evidence';
+		payload.flavor_groups.groups[2].reason = 'insufficient_candidates';
+		payload.flavor_groups.groups[9].reason = 'retrieval_budget_limit';
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ...response, json: async () => payload }));
 		const rendered = render(ShortlistPage);
 		await expect.element(rendered.getByRole('button', { name: /Overall book/ })).toBeVisible();
+		expect(
+			document.querySelector('[data-copy-placeholder="empty-group:insufficient_candidates"]')
+				?.textContent
+		).toBe('[COPY: empty-group:insufficient_candidates]');
+		expect(
+			document.querySelector(
+				'[data-copy-placeholder="empty-group:insufficient_dated_positive_evidence"]'
+			)?.textContent
+		).toBe('[COPY: empty-group:insufficient_dated_positive_evidence]');
 		await rendered.getByRole('button', { name: '[COPY: previous-group]', exact: true }).click();
 		await expect
 			.element(rendered.getByRole('heading', { name: '[COPY: group-label:lighter]', exact: true }))
@@ -381,6 +395,42 @@ describe('shortlist page auth loading', () => {
 		await expect.element(rendered.getByRole('button', { name: /Overall book/ })).toBeVisible();
 		await expect
 			.element(rendered.getByRole('group', { name: '[COPY: group-position] 1/10', exact: true }))
+			.toBeVisible();
+		rendered.unmount();
+	});
+
+	it('shows the palate cleanser reference with its own copy placeholder', async () => {
+		authStore.setSession(session('user-1', 'token-1'));
+		const response = recommendationsResponse('Overall book');
+		const payload = await response.json();
+		payload.books.push({ id: 'palate', book_id: 'palate', title: 'Palate pick', author: 'Author' });
+		payload.flavor_groups.groups[1].items = [
+			{ book_id: 'palate', rank: 1, flavor_evidence: { reference_book_id: 'reference' } }
+		];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue({
+				...response,
+				json: async () => ({
+					...payload,
+					flavorReferenceBooksById: {
+						reference: {
+							id: 'reference',
+							book_id: 'reference',
+							title: 'Reference book',
+							author: 'Author'
+						}
+					}
+				})
+			})
+		);
+		const rendered = render(ShortlistPage);
+		await rendered.getByRole('button', { name: '[COPY: next-group]', exact: true }).click();
+		await rendered.getByRole('button', { name: /Palate pick by/ }).click();
+		await expect
+			.element(
+				rendered.getByText('[COPY: flavor-evidence:palate-cleanser-reference] Reference book')
+			)
 			.toBeVisible();
 		rendered.unmount();
 	});

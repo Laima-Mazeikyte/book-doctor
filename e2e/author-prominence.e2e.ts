@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import {
+	MILNE_AUTHOR_PARAM,
 	openProminence,
 	selectAuthorBySearch,
 	selectLeaderFromMap,
@@ -156,12 +157,12 @@ test.describe('author prominence desktop workbench', () => {
 		await selectAuthorBySearch(page, 'A.A. Milne');
 		const inspector = page.getByTestId('prominence-inspector');
 		await expect(inspector.getByTestId('prominence-peak')).toBeVisible({ timeout: 10_000 });
-		await expect(inspector.getByTestId('prominence-peak')).toContainText('#73');
-		await expect(inspector.getByTestId('prominence-peak')).toContainText('60%');
-		await expect(inspector.getByTestId('prominence-peak')).toContainText('40%');
+		await expect(inspector.getByTestId('prominence-peak')).toContainText('#56');
+		await expect(inspector.getByTestId('prominence-peak')).toContainText('56%');
+		await expect(inspector.getByTestId('prominence-peak')).toContainText('44%');
 		await expect(inspector.getByTestId('prominence-peak')).toContainText('0%');
-		await expect(inspector.getByTestId('prominence-recognitions')).toContainText('Winner');
-		await expect(inspector.getByTestId('prominence-catalogue')).toContainText('1922–1926');
+		await expect(inspector.getByTestId('prominence-recognitions')).toHaveCount(0);
+		await expect(inspector.getByTestId('prominence-catalogue')).toContainText('1917–1926');
 		await expect.poll(() => detailRequests.length).toBe(1);
 		expect(supabaseBookRequests).toHaveLength(0);
 
@@ -170,8 +171,8 @@ test.describe('author prominence desktop workbench', () => {
 			inspector.getByRole('button', { name: 'Best mix active', exact: true })
 		).toBeVisible();
 		const url = new URL(page.url());
-		expect(url.searchParams.get('author')).toBe('v3:A.A. Milne');
-		expect(url.searchParams.get('w')).toBe('0.600000000000,0.400000000000,0.000000000000');
+		expect(url.searchParams.get('author')).toBe(MILNE_AUTHOR_PARAM);
+		expect(url.searchParams.get('w')).toBe('0.560000000000,0.440000000000,0.000000000000');
 	});
 
 	test('does not fetch a second shard when two selected authors share one shard', async ({

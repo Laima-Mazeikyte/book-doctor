@@ -45,6 +45,7 @@ const manifest = {
 };
 
 /** The catalog rows the details window reads for genres, year and description. */
+const seriesAwards = [{ rank: 42, name: 'Series Prize', status: 'nominee', year: 2019 }];
 const catalogRows: Record<string, Record<string, unknown>> = {
 	'01AAAAAAAAAAAAAAAAAAAAAAAA': {
 		id: 'uuid-first',
@@ -64,6 +65,7 @@ const catalogRows: Record<string, Record<string, unknown>> = {
 		id: 'uuid-volume-one',
 		book_id: '01CCCCCCCCCCCCCCCCCCCCCCCC',
 		book_name: 'Third Series, Volume One',
+		awards: seriesAwards,
 		author: 'Third Author',
 		summary: 'The opening volume.',
 		year: 1996,
@@ -74,6 +76,7 @@ const catalogRows: Record<string, Record<string, unknown>> = {
 		id: 'uuid-volume-two',
 		book_id: '01DDDDDDDDDDDDDDDDDDDDDDDD',
 		book_name: 'Third Series, Volume Two',
+		awards: seriesAwards,
 		author: 'Third Author',
 		summary: 'The second volume.',
 		year: 1999,
@@ -263,6 +266,9 @@ test('mobile presets and series covers remain usable', async ({ page }) => {
 		'Volume 1 · Third Series, Volume One'
 	);
 	await expect(context.locator('.book-search-about__summary')).toHaveText('The opening volume.');
+	await expect(context.getByRole('heading', { name: 'Series awards', exact: true })).toBeVisible();
+	await expect(context.getByText('Series Prize', { exact: true })).toHaveCount(1);
+	await expect(context.getByText('Award rank #42', { exact: true })).toBeVisible();
 	const secondVolume = context.getByRole('button', {
 		name: 'Show volume 2 of Third Series'
 	});
@@ -272,6 +278,7 @@ test('mobile presets and series covers remain usable', async ({ page }) => {
 		'Volume 2 · Third Series, Volume Two'
 	);
 	await expect(context.locator('.book-search-about__summary')).toHaveText('The second volume.');
+	await expect(context.getByText('Series Prize', { exact: true })).toHaveCount(1);
 	await expect(context.locator('.book-search-about__facts')).toHaveText('1999 · Fantasy');
 	await expect(context).toBeVisible();
 });

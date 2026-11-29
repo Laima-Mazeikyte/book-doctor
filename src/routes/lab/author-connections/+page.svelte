@@ -231,22 +231,21 @@
 	}
 
 	async function runComparison(): Promise<void> {
-		if (!first || !second || first.id === second.id) {
-			record = null;
-			return;
-		}
+		const requestId = ++compareRequestId;
+		record = null;
+		compareError = null;
+		comparing = false;
+		if (!release || !first || !second || first.id === second.id) return;
+
 		const supabase = getSupabase();
 		if (!supabase) {
 			compareError = t('lab.authorConnections.errors.comparison');
-			record = null;
 			return;
 		}
 
-		const requestId = ++compareRequestId;
 		comparing = true;
-		compareError = null;
 		try {
-			const result = await compareAuthorsEdge(supabase, first.id, second.id);
+			const result = await compareAuthorsEdge(supabase, first, second, release.webRoot);
 			if (requestId !== compareRequestId) return;
 			record = result;
 		} catch (error) {

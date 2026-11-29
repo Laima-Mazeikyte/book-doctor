@@ -285,7 +285,7 @@
 			if (isCurrentAuthRequest(requestId))
 				error =
 					cause instanceof RequestTimeoutError
-						? 'We could not confirm whether this completed. Check your account or email before trying again.'
+						? t('requests.uncertainAccount')
 						: cause instanceof Error
 							? cause.message
 							: 'Could not connect. Please try again.';
@@ -349,7 +349,7 @@
 			if (isCurrentAuthRequest(requestId))
 				error =
 					cause instanceof RequestTimeoutError
-						? 'We could not confirm whether this completed. Check your account or email before trying again.'
+						? t('requests.uncertainAccount')
 						: cause instanceof Error
 							? cause.message
 							: 'Could not connect. Please try again.';

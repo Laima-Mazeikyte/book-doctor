@@ -31,7 +31,6 @@ function fixture(): ProminenceManifest {
 			index_scale: 173.71779276130076,
 			index_is_calibrated_elo: false,
 			mode: 'prominence',
-			tier_weights: [100, 40, 15, 6, 2],
 			gate: { min_books: 2 }
 		},
 		details: {
@@ -43,6 +42,7 @@ function fixture(): ProminenceManifest {
 			path_pattern: 'details/{shard}.json',
 			book_limit: 4,
 			recognition_record_limit: 5,
+			recognition_grouping: 'rank',
 			peak_method: 'grid_1pct',
 			peak_weight_quantum: 0.01,
 			generated_utc: '2026-08-29T17:05:26Z'
@@ -137,6 +137,8 @@ describe('v3 author-prominence release contract', () => {
 		expect(() => validateDetailManifest(invalidSize)).toThrow(/shard_size/);
 		const invalidCount = { ...manifest.details, shard_count: 1 };
 		expect(() => validateDetailManifest(invalidCount)).toThrow(/shard_count/);
+		const missingGrouping = { ...manifest.details, recognition_grouping: undefined };
+		expect(() => validateDetailManifest(missingGrouping)).toThrow(/recognition_grouping/);
 	});
 
 	it('ships the approved audit copy', () => {
@@ -165,7 +167,6 @@ describe('v3 author-prominence release contract', () => {
 
 	it('accepts omitted optional provenance fields', () => {
 		const manifest = fixture();
-		delete manifest.model.tier_weights;
 		delete manifest.model.gate;
 		delete manifest.quality.folds;
 		expect(() => validateManifest(manifest)).not.toThrow();

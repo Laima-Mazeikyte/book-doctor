@@ -30,6 +30,18 @@ export const FILTER_DIMENSIONS = [
 		label: 'Perspective',
 		low: 'Subjective',
 		high: 'Objective'
+	},
+	{
+		key: 'character_description',
+		label: '[COPY: filter-dimension:character_description]',
+		low: '[COPY: filter-dimension:character_description:low]',
+		high: '[COPY: filter-dimension:character_description:high]'
+	},
+	{
+		key: 'prose_craft',
+		label: '[COPY: filter-dimension:prose_craft]',
+		low: '[COPY: filter-dimension:prose_craft:low]',
+		high: '[COPY: filter-dimension:prose_craft:high]'
 	}
 ] as const;
 
@@ -376,7 +388,15 @@ const relativeLabels: Record<FilterDimension, readonly [string, string]> = {
 	depth: ['More literal', 'More philosophical'],
 	discussion_potential: ['Less debatable', 'More debatable'],
 	hierarchy_focus: ['Toward outsiders', 'Toward ruling elites'],
-	factual: ['More subjective', 'More objective']
+	factual: ['More subjective', 'More objective'],
+	character_description: [
+		'[COPY: relative-dimension:character_description:negative]',
+		'[COPY: relative-dimension:character_description:positive]'
+	],
+	prose_craft: [
+		'[COPY: relative-dimension:prose_craft:negative]',
+		'[COPY: relative-dimension:prose_craft:positive]'
+	]
 };
 
 export function relativeDimensionLabel(key: FilterDimension, delta: number): string {

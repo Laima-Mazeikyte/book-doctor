@@ -96,19 +96,19 @@ function awards(value) {
 	return value.map((award) => {
 		assert.ok(
 			plain(award) &&
-				[1, 2, 3, 4, 5].includes(award.tier) &&
 				typeof award.name === 'string' &&
 				award.name.trim() &&
 				['winner', 'nominee'].includes(award.status) &&
 				own(award, 'year'),
 			'Invalid award entry'
 		);
+		assert.ok(Number.isSafeInteger(award.rank) && award.rank > 0, 'Invalid award rank');
 		assert.ok(
 			award.year === null ||
 				(Number.isInteger(award.year) && award.year >= -2147483648 && award.year <= 2147483647),
 			'Invalid award year'
 		);
-		return { tier: award.tier, name: award.name, status: award.status, year: award.year };
+		return { rank: award.rank, name: award.name, status: award.status, year: award.year };
 	});
 }
 

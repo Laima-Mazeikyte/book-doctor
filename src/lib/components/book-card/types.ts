@@ -1,4 +1,4 @@
-import type { FlavorEvidence } from '$lib/recommendations/flavorGroups';
+import type { FlavorEvidenceForDisplay } from '$lib/recommendations/flavorGroups';
 import type { DimensionMatch } from '$lib/recommendations/dimensionMatches';
 import type { Book, RatingValue } from '$lib/types/book';
 import type { CoverPriority } from './coverPriority';
@@ -19,7 +19,7 @@ export type BookCardContext = 'rate' | 'bookmarks' | 'rated' | 'not-interested' 
 export type BookCardListProps = {
 	book: Book;
 	coverOnly?: boolean;
-	flavorEvidence?: FlavorEvidence;
+	flavorEvidence?: FlavorEvidenceForDisplay;
 	flavorReferenceBook?: Book;
 	context: BookCardContext;
 	/**

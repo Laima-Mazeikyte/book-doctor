@@ -23,27 +23,10 @@ export class AuthorProminenceCatalogLoader {
 	loadMany(bookUlids: string[]): Promise<Array<Book | null>> {
 		const normalized = bookUlids.map((ulid) => ulid.trim().toUpperCase());
 		const missing = [...new Set(normalized.filter((ulid) => ulid && !this.cache.has(ulid)))];
-		if (missing.length > 0 && this.supabase) {
-			const request = resolveBooksByIdsInOrder(this.supabase, missing);
-			for (const ulid of missing) {
-				const entry = request
-					.then((books) => {
-						const book = books.find((candidate) => candidate.book_id.toUpperCase() === ulid);
-						if (!book) throw new Error(`Book not found for catalog id ${ulid}.`);
-						return book;
-					})
-					.catch((error) => {
-						if (this.cache.get(ulid) === entry) this.cache.delete(ulid);
-						throw error;
-					});
-				this.cache.set(ulid, entry);
-			}
-		}
+		this.cacheMissing(missing);
 		// A book the catalog does not carry resolves to null: one absent volume must not take
 		// the rest of the set down with it.
-		return Promise.all(
-			normalized.map((ulid) => (ulid ? this.load(ulid).catch(() => null) : Promise.resolve(null)))
-		);
+		return Promise.all(normalized.map((ulid) => this.cache.get(ulid)?.catch(() => null) ?? null));
 	}
 
 	load(bookUlid: string): Promise<Book> {
@@ -56,19 +39,28 @@ export class AuthorProminenceCatalogLoader {
 			return Promise.reject(new Error('The book catalog is unavailable in this browser.'));
 		}
 
-		const request = resolveBooksByIdsInOrder(this.supabase, [normalizedUlid])
-			.then((books) => {
-				const book = books[0];
-				if (!book) throw new Error(`Book not found for catalog id ${normalizedUlid}.`);
-				return book;
-			})
-			.catch((error) => {
-				if (this.cache.get(normalizedUlid) === request) this.cache.delete(normalizedUlid);
-				throw error;
-			});
+		this.cacheMissing([normalizedUlid]);
+		return this.cache.get(normalizedUlid)!;
+	}
 
-		this.cache.set(normalizedUlid, request);
-		return request;
+	private cacheMissing(ulids: string[]): void {
+		if (!this.supabase || ulids.length === 0) return;
+		const request = resolveBooksByIdsInOrder(this.supabase, ulids, undefined, {
+			includeAwards: true
+		}).then((books) => new Map(books.map((book) => [book.book_id.toUpperCase(), book])));
+		for (const ulid of ulids) {
+			const entry = request
+				.then((books) => {
+					const book = books.get(ulid);
+					if (!book) throw new Error(`Book not found for catalog id ${ulid}.`);
+					return book;
+				})
+				.catch((error) => {
+					if (this.cache.get(ulid) === entry) this.cache.delete(ulid);
+					throw error;
+				});
+			this.cache.set(ulid, entry);
+		}
 	}
 
 	destroy(): void {

@@ -50,6 +50,14 @@ const series = {
 		{ book_id: other.book_id, slug: other.slug!, title: other.title, number: 2 }
 	]
 };
+const unrelated: Book = {
+	...book,
+	id: 'uuid-unrelated',
+	book_id: '01KR2ADTNG29NSQV23VAGV8FXD',
+	slug: 'unrelated-book',
+	title: 'Unrelated Book',
+	author: 'Another Author'
+};
 let screen: ReturnType<typeof render> | undefined;
 let complete = false;
 let naturalWidth = 1;
@@ -200,28 +208,92 @@ it('cancels an old book deadline and ignores its late events after navigation', 
 	expect(document.querySelector('.book-cover img')?.getAttribute('alt')).toBe(
 		'Cover of Second Book'
 	);
-	expect(document.querySelector('.cover-fallback')).toBeNull();
+	expect(document.querySelector('.cover-fallback')?.textContent).toContain(other.title);
 	expect(api.discovery).not.toHaveBeenCalled();
 	await vi.advanceTimersByTimeAsync(3_000);
 	expect(document.querySelector('.cover-fallback')?.textContent).toContain(other.title);
 	expectReleased(other);
 });
 
-it('starts a fresh cover wait when navigating A to B to A', async () => {
+it('keeps the current cover and series thumbnails visible until the next volume loads', async () => {
 	const mounted = mount();
 	await tick();
-	document.querySelector('.book-cover img')!.dispatchEvent(new Event('load'));
+	const firstCover = document.querySelector<HTMLImageElement>('.book-cover img')!;
+	firstCover.dispatchEvent(new Event('load'));
 	await paint();
 	expectReleased();
+	const thumbnails = [...document.querySelectorAll('.series-cover > img')];
 	await mounted.rerender({ book: other });
-	await vi.advanceTimersByTimeAsync(1_000);
+	expect(firstCover.isConnected).toBe(true);
+	expect(getComputedStyle(firstCover).visibility).toBe('visible');
+	expect([...document.querySelectorAll('.series-cover > img')]).toEqual(thumbnails);
+	const nextCover = document.querySelector<HTMLImageElement>(
+		'.book-cover img[alt="Cover of Second Book"]'
+	)!;
+	expect(getComputedStyle(nextCover).visibility).toBe('hidden');
+	nextCover.dispatchEvent(new Event('load'));
+	await paint();
+	expect(firstCover.isConnected).toBe(false);
+	expect(document.querySelector('.book-cover img')).toBe(nextCover);
+	expect(getComputedStyle(nextCover).visibility).toBe('visible');
+	expect([...document.querySelectorAll('.series-cover > img')]).toEqual(thumbnails);
+});
+
+it.each([null, { title: 'Different Series', number: 1, members: [] }])(
+	'shows the destination placeholder while an unrelated cover loads (%j)',
+	async (destinationSeries) => {
+		const mounted = mount();
+		await tick();
+		const firstCover = document.querySelector('.book-cover img')!;
+		firstCover.dispatchEvent(new Event('load'));
+		await paint();
+
+		await mounted.rerender({ book: unrelated, series: destinationSeries });
+		const nextCover = document.querySelector<HTMLImageElement>('.book-cover img')!;
+		const placeholder = document.querySelector('.book-cover .cover-fallback')!;
+		expect(firstCover.isConnected).toBe(false);
+		expect(getComputedStyle(nextCover).visibility).toBe('hidden');
+		expect(placeholder.textContent).toContain(unrelated.title);
+		expect(placeholder.textContent).toContain(unrelated.author);
+		expect(getComputedStyle(placeholder).visibility).toBe('visible');
+
+		nextCover.dispatchEvent(new Event('load'));
+		await tick();
+		expect(getComputedStyle(nextCover).visibility).toBe('visible');
+		expect(placeholder.isConnected).toBe(false);
+	}
+);
+
+it('reuses the loaded cover when returning before the next volume loads', async () => {
+	const mounted = mount();
+	await tick();
+	const firstCover = document.querySelector('.book-cover img')!;
+	firstCover.dispatchEvent(new Event('load'));
+	await paint();
+	await mounted.rerender({ book: other });
+	const abandonedCover = document.querySelector('.book-cover img[alt="Cover of Second Book"]')!;
 	await mounted.rerender({ book });
-	await vi.advanceTimersByTimeAsync(4_999);
-	expect(api.discovery).toHaveBeenCalledTimes(1);
-	expect(document.querySelector('.book-cover img')).not.toBeNull();
-	await vi.advanceTimersByTimeAsync(1);
+	abandonedCover.dispatchEvent(new Event('error'));
+	await vi.advanceTimersByTimeAsync(5_000);
 	expect(api.discovery).toHaveBeenCalledTimes(2);
 	expect(api.connections).toHaveBeenCalledTimes(2);
+	expect(document.querySelector('.book-cover img')).toBe(firstCover);
+	expect(document.querySelector('.cover-fallback')).toBeNull();
+});
+
+it('handles an updated cover URL for the same book', async () => {
+	const mounted = mount();
+	await tick();
+	const firstCover = document.querySelector('.book-cover img')!;
+	firstCover.dispatchEvent(new Event('load'));
+	await paint();
+
+	await mounted.rerender({ book: { ...book, coverUrl: '/updated-cover.jpg' } });
+	const updatedCover = document.querySelector('.book-cover img[src="/updated-cover.jpg"]')!;
+	expect(firstCover.isConnected).toBe(true);
+	updatedCover.dispatchEvent(new Event('error'));
+	await paint();
+	expect(firstCover.isConnected).toBe(false);
 	expect(document.querySelector('.cover-fallback')?.textContent).toContain(book.title);
 });
 

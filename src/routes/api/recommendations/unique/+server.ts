@@ -1,5 +1,5 @@
 import { resolveFlavorReferenceBooks } from '$lib/server/flavorReferences';
-import type { FlavorEvidence } from '$lib/recommendations/flavorGroups';
+import type { FlavorEvidenceForDisplay } from '$lib/recommendations/flavorGroups';
 import { withRequestTimeout } from '$lib/server/requestTimeout';
 import { buildDimensionMatchSnapshotsByBookId } from '$lib/recommendations/dimensionMatches';
 import { error, json } from '@sveltejs/kit';
@@ -21,7 +21,7 @@ import { createSupabaseWithAuth } from '$lib/server/supabase';
 import { loadRecentOverallRecommendationRequests } from '$lib/server/overallRecommendationRequests';
 
 type RecommendationItemRow = RecommendationPrecedentRow & {
-	flavor_evidence?: FlavorEvidence;
+	flavor_evidence?: FlavorEvidenceForDisplay;
 	request_id?: unknown;
 };
 
@@ -52,7 +52,11 @@ export const GET: RequestHandler = withRequestTimeout(async ({ request }, signal
 
 	const items = runs.flatMap((run) =>
 		run.flavor_groups.groups.flatMap((group) =>
-			group.items.map((item) => ({ ...item, request_id: run.request_id }))
+			group.items.map((item) => ({
+				...item,
+				request_id: run.request_id,
+				flavor_evidence: item.flavor_evidence && { ...item.flavor_evidence, groupKey: group.key }
+			}))
 		)
 	);
 
@@ -159,7 +163,7 @@ export const GET: RequestHandler = withRequestTimeout(async ({ request }, signal
 			if (runTypes.get(String(row.request_id)) === 'recommend_from_selection')
 				selectionSeedBookIds.push(id);
 		}
-		const flavorEvidenceByBookId: Record<string, FlavorEvidence> = {};
+		const flavorEvidenceByBookId: Record<string, FlavorEvidenceForDisplay> = {};
 		const evidenceSeen = new Set<string>();
 		for (const row of precedentRowsInPriorityOrder as RecommendationItemRow[]) {
 			const id = String(row.book_id);

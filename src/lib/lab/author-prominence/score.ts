@@ -31,7 +31,7 @@ const REQUIRED_V2_COLUMNS = [
 	'reach_z',
 	'recognition_z',
 	'n_books',
-	'best_tier',
+	'best_award_rank',
 	'n_awards',
 	'concentration',
 	'has_recognition'
@@ -59,23 +59,24 @@ export function buildPopulation(
 		throw new ProminenceFormatError('authors.json contains an empty column name.');
 	if (new Set(payload.columns).size !== payload.columns.length)
 		throw new ProminenceFormatError('authors.json contains duplicate column names.');
-	const allowed = new Set<string>([...REQUIRED_V2_COLUMNS, ...OPTIONAL_V2_COLUMNS]);
+	const required = REQUIRED_V2_COLUMNS;
+	const allowed = new Set<string>([...required, ...OPTIONAL_V2_COLUMNS]);
 	const unexpected = payload.columns.filter((name) => !allowed.has(name));
 	if (unexpected.length)
 		throw new ProminenceFormatError(
 			`schema_version 2 authors.json contains unsupported columns: ${unexpected.join(', ')}.`
 		);
-	const missing = REQUIRED_V2_COLUMNS.filter((name) => !payload.columns.includes(name));
+	const missing = required.filter((name) => !payload.columns.includes(name));
 	if (missing.length)
 		throw new ProminenceFormatError(
 			`schema_version 2 authors.json is missing required columns: ${missing.join(', ')}.`
 		);
 	if (
-		payload.columns.length !== REQUIRED_V2_COLUMNS.length &&
-		payload.columns.length !== REQUIRED_V2_COLUMNS.length + OPTIONAL_V2_COLUMNS.length
+		payload.columns.length !== required.length &&
+		payload.columns.length !== required.length + OPTIONAL_V2_COLUMNS.length
 	)
 		throw new ProminenceFormatError(
-			`schema_version 2 authors.json must contain ${REQUIRED_V2_COLUMNS.length} columns, plus optional author_id.`
+			`schema_version 2 authors.json must contain ${required.length} columns, plus optional author_id.`
 		);
 	const index = new Map(payload.columns.map((name, i) => [name, i]));
 
@@ -90,7 +91,7 @@ export function buildPopulation(
 	const zCols = manifest.model.features.map((feature) => at(zColumn(feature)));
 	const hasRecognitionCol = at('has_recognition');
 	const nBooksCol = at('n_books');
-	const bestTierCol = at('best_tier');
+	const awardRankCol = at('best_award_rank');
 	const nAwardsCol = at('n_awards');
 	const concentrationCol = at('concentration');
 	const authorIdCol = at('author_id');
@@ -100,7 +101,6 @@ export function buildPopulation(
 	const z = zCols.map(() => new Float64Array(count));
 	const hasRecognition = new Uint8Array(count);
 	const nBooks = new Int32Array(count);
-	const bestTier = new Int8Array(count);
 	const nAwards = new Int32Array(count);
 	const concentration = new Float64Array(count);
 	const seenNames = new Set<string>();
@@ -173,8 +173,7 @@ export function buildPopulation(
 		if (books === null)
 			throw new ProminenceFormatError(`authors.json row ${i} has a null n_books value.`);
 		nBooks[i] = books;
-		// `best_tier` is null for the ~45% of authors with no recorded award; 0 stands in.
-		bestTier[i] = integerAt(row, bestTierCol, 'best_tier', 0, 5, true) ?? 0;
+		integerAt(row, awardRankCol, 'best_award_rank', 1, Number.MAX_SAFE_INTEGER, true);
 		const awards = integerAt(row, nAwardsCol, 'n_awards', 0);
 		if (awards === null)
 			throw new ProminenceFormatError(`authors.json row ${i} has a null n_awards value.`);
@@ -192,7 +191,6 @@ export function buildPopulation(
 		z,
 		hasRecognition,
 		nBooks,
-		bestTier,
 		nAwards,
 		concentration
 	};

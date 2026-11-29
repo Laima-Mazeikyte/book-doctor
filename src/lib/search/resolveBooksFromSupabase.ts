@@ -11,12 +11,14 @@ import { mapBookRowToBook, type BookCatalogRow } from './mapBookRowToBook';
 export async function resolveBooksByIdsInOrder(
 	supabase: SupabaseClient,
 	bookIds: string[],
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	{ includeAwards = false } = {}
 ): Promise<Book[]> {
 	if (bookIds.length === 0) return [];
 
 	signal?.throwIfAborted();
-	const query = supabase.from('books').select(BOOK_CATALOG_SELECT).in('book_id', bookIds);
+	const selection = includeAwards ? `${BOOK_CATALOG_SELECT}, awards` : BOOK_CATALOG_SELECT;
+	const query = supabase.from('books').select(selection).in('book_id', bookIds);
 	const { data, error } = await (signal ? query.abortSignal(signal) : query);
 
 	if (error) {

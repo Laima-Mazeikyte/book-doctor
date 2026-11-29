@@ -13,7 +13,6 @@ const population: Population = {
 	],
 	hasRecognition: new Uint8Array(4),
 	nBooks: new Int32Array(4),
-	bestTier: new Int8Array(4),
 	nAwards: new Int32Array(4),
 	concentration: new Float64Array(4)
 };

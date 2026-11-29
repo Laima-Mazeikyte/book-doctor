@@ -9,10 +9,14 @@
 	} from '$lib/lab/recommendation-benchmark/format';
 	import {
 		SYSTEM_IDS,
+		VERSIONED_MODELS_SCHEMA,
+		type AccuracySystemId,
 		type BenchmarkSummary,
+		type CohortGroupRow,
 		type HitRow,
-		type PopulationInfo,
-		type SystemId
+		type PairedAccuracy,
+		type PopulationId,
+		type PopulationInfo
 	} from '$lib/lab/recommendation-benchmark/types';
 
 	interface Props {
@@ -34,8 +38,11 @@
 
 	const COPY = 'lab.recommendationBenchmark.';
 	const SIGNIFICANCE = 0.05;
+	const versionedModels = $derived(summary.schema_version === VERSIONED_MODELS_SCHEMA);
 
-	function systemName(system: SystemId): string {
+	function systemName(system: AccuracySystemId): string {
+		if (system === 'unread_v3') return t(COPY + 'systems.ours') + ' v3';
+		if (system === 'ours' && versionedModels) return t(COPY + 'systems.ours') + ' v4';
 		return t(COPY + 'systems.' + system);
 	}
 
@@ -51,33 +58,50 @@
 	const allInfo = $derived(populations.find((population) => population.id === 'all'));
 
 	/**
-	 * One chart, one bar per system, each on the most readers it was tested on: Unread on the
-	 * separate 2,000-reader cohort, ChatGPT on the shared 200, Hardcover on its 100. Every bar keeps
-	 * the release's own Wilson interval; a bar off the shared 200 carries a marker explained under
-	 * the chart. Like-for-like comparisons live in the head to head, not here.
+	 * Use the standalone Unread cohorts and the largest archived cohort for each other system.
 	 */
 	const chartRows = $derived(
-		SYSTEM_IDS.flatMap((system) => {
-			const row = rows
-				.filter((candidate) => candidate.system === system)
-				.reduce<
-					HitRow | undefined
-				>((best, candidate) => (!best || candidate.users > best.users ? candidate : best), undefined);
-			if (!row) return [];
-			const info = populations.find((population) => population.id === row.population);
-			const mark: Mark = row.population === 'all' || info?.direct_comparison === false ? '' : '*';
-			/* A subset's caveat goes in its hover in the main chart, not in a footnote. */
-			const note =
-				mark && info
-					? t(COPY + 'accuracy.partialTip', {
-							system: systemName(system),
-							users: row.users.toLocaleString(),
-							// Word joiners keep "11–122" on one line when the note wraps.
-							range: (info.history_min ?? '') + '\u2060–\u2060' + (info.history_max ?? '')
-						})
-					: null;
-			return [{ row, info, mark, note, interval: row.ci95 }];
-		}).sort((a, b) => MARK_ORDER[a.mark] - MARK_ORDER[b.mark])
+		(versionedModels
+			? (['ours', 'unread_v3', 'opus55', 'chatgpt', 'hardcover'] as const)
+			: SYSTEM_IDS
+		)
+			.flatMap((system) => {
+				const unreadPopulation = system === 'unread_v3' ? 'unread_v3_2000' : 'unread_v4_2000';
+				const row = rows
+					.filter(
+						(candidate) =>
+							candidate.system === system &&
+							(!versionedModels ||
+								(system !== 'ours' && system !== 'unread_v3') ||
+								candidate.population === unreadPopulation)
+					)
+					.reduce<
+						HitRow | undefined
+					>((best, candidate) => (!best || candidate.users > best.users ? candidate : best), undefined);
+				if (!row) return [];
+				const info = populations.find((population) => population.id === row.population);
+				const mark: Mark = row.population === 'all' || info?.direct_comparison === false ? '' : '*';
+				/* A subset's caveat goes in its hover in the main chart, not in a footnote. */
+				const note =
+					mark && info
+						? t(COPY + 'accuracy.partialTip', {
+								system: systemName(system),
+								users: row.users.toLocaleString(),
+								// Word joiners keep "11–122" on one line when the note wraps.
+								range: (info.history_min ?? '') + '\u2060–\u2060' + (info.history_max ?? '')
+							})
+						: null;
+				return [{ row, info, mark, note, interval: row.ci95 }];
+			})
+			.sort((a, b) => MARK_ORDER[a.mark] - MARK_ORDER[b.mark])
+	);
+	const historyChartRows = $derived(
+		chartRows.filter(({ info }) =>
+			info?.history_boundaries
+				? info.history_boundaries.length === historyBoundaries.length &&
+					info.history_boundaries.every((boundary, index) => boundary === historyBoundaries[index])
+				: true
+		)
 	);
 
 	/** Axis maximum: the next 5% above the widest interval, so every whisker fits. */
@@ -100,7 +124,7 @@
 	 * The bar whose details are open: while a mouse hovers it, while it has keyboard focus, or after
 	 * a tap until focus moves elsewhere.
 	 */
-	let activeRate = $state<SystemId | null>(null);
+	let activeRate = $state<AccuracySystemId | null>(null);
 
 	/** 2.27 → "2.3×", 3 → "3×". */
 	function formatRatio(ratio: number): string {
@@ -108,27 +132,31 @@
 	}
 
 	/**
-	 * Headline under the main chart. It claims Unread outperformed the others, so it is shown only
-	 * while that holds on the data: higher than every other system on that system's own readers
-	 * (like for like), with every paired test below the significance threshold.
+	 * Use only the archived paired cohorts to support the sentence beneath the forest plot.
 	 */
 	const headline = $derived.by(() => {
-		const others = chartRows.filter(({ row }) => row.system !== 'ours');
+		const unread = versionedModels ? 'unread_v3' : 'ours';
+		const others = chartRows.filter(
+			({ row }) => row.system === 'hardcover' || row.system === 'chatgpt'
+		);
 		if (others.length === 0) return null;
 		const outperformed = others.every(({ row }) => {
 			const ours = rows.find(
-				(candidate) => candidate.system === 'ours' && candidate.population === row.population
+				(candidate) => candidate.system === unread && candidate.population === row.population
 			);
 			const pair = summary.accuracy.paired.find(
 				(candidate) =>
-					(candidate.a === 'ours' && candidate.b === row.system) ||
-					(candidate.b === 'ours' && candidate.a === row.system)
+					(candidate.population
+						? candidate.population === row.population
+						: candidate.users === row.users) &&
+					((candidate.a === unread && candidate.b === row.system) ||
+						(candidate.b === unread && candidate.a === row.system))
 			);
 			return (
 				ours != null && ours.hit_rate > row.hit_rate && pair != null && pair.p_exact < SIGNIFICANCE
 			);
 		});
-		return outperformed ? t(COPY + 'accuracy.intro', { ours: systemName('ours') }) : null;
+		return outperformed ? t(COPY + 'accuracy.intro', { ours: t(COPY + 'systems.ours') }) : null;
 	});
 
 	/**
@@ -137,8 +165,9 @@
 	 * (hits A × hits B / readers). Shown only when the overlap is clearly above chance.
 	 */
 	const overlap = $derived.by(() => {
-		const total = allInfo?.readers;
-		const pair = summary.accuracy.paired.find((candidate) => candidate.users === total);
+		const pair = summary.accuracy.paired.find(
+			(candidate) => populationOfPair(candidate)?.id === 'all'
+		);
 		if (!pair || pair.both === 0) return null;
 		const expected = ((pair.only_a + pair.both) * (pair.only_b + pair.both)) / pair.users;
 		const ratio = pair.both / expected;
@@ -165,8 +194,10 @@
 		return 'minmax(' + (kind === 'both' ? '5.25rem' : '2.75rem') + ', ' + count + 'fr)';
 	}
 
-	function populationOfPair(users: number): PopulationInfo | undefined {
-		return populations.find((population) => population.readers === users);
+	function populationOfPair(pair: PairedAccuracy): PopulationInfo | undefined {
+		return populations.find((population) =>
+			pair.population ? population.id === pair.population : population.readers === pair.users
+		);
 	}
 
 	/**
@@ -195,8 +226,12 @@
 		});
 	}
 
-	/** Unread's cells on the separate cohort, used when its main-chart bar comes from there. */
-	const cohortGroups = $derived(summary.groups.unread_2000.history_group);
+	const standaloneHistory: Partial<Record<PopulationId, CohortGroupRow[]>> = $derived({
+		unread_2000: summary.groups.unread_2000?.history_group,
+		unread_v3_2000: summary.groups.unread_v3_2000?.unread_v3?.history_group,
+		unread_v4_2000: summary.groups.unread_v4_2000?.ours?.history_group,
+		opus_490: summary.groups.opus_490?.opus55?.history_group
+	});
 
 	/**
 	 * Hit rate by history length, systems in the main chart's order and each on the same readers
@@ -208,11 +243,10 @@
 			group: group.group,
 			label: historyText(group.group, 'Group'),
 			tick: historyText(group.group, 'Tick'),
-			rows: chartRows.map(({ row }) => {
-				const cell =
-					row.population === 'unread_2000'
-						? cohortGroups.find((candidate) => candidate.group === group.group)
-						: group.systems[row.system];
+			rows: historyChartRows.map(({ row }) => {
+				const cell = Object.hasOwn(standaloneHistory, row.population)
+					? standaloneHistory[row.population]?.find((candidate) => candidate.group === group.group)
+					: group.systems[row.system];
 				return {
 					system: row.system,
 					cell,
@@ -250,8 +284,8 @@
 
 	/** One line per system, through the groups it was asked about. */
 	const historySeries = $derived(
-		chartRows.map(({ row, mark }, seriesIndex) => {
-			const offset = (seriesIndex - (chartRows.length - 1) / 2) * DODGE;
+		historyChartRows.map(({ row, mark }, seriesIndex) => {
+			const offset = (seriesIndex - (historyChartRows.length - 1) / 2) * DODGE;
 			const points = historyGroups.flatMap((group, groupIndex) => {
 				const entry = group.rows.find((candidate) => candidate.system === row.system);
 				if (!entry?.cell || !entry.interval) return [];
@@ -293,7 +327,7 @@
 	}
 </script>
 
-{#snippet systemLabel(system: SystemId)}
+{#snippet systemLabel(system: AccuracySystemId)}
 	<span class="benchmark-rates__label">
 		<span class="benchmark-system-name"
 			><i aria-hidden="true" class={'benchmark-key benchmark-key--' + system}></i><span
@@ -304,7 +338,7 @@
 {/snippet}
 
 {#snippet partialNotes()}
-	{#each chartRows.filter((entry) => entry.mark) as { row, info, mark } (row.system)}
+	{#each historyChartRows.filter((entry) => entry.mark) as { row, info, mark } (row.system)}
 		{#if info}
 			<p class="benchmark-note">
 				<span aria-hidden="true">{mark} </span>{t(COPY + 'accuracy.partialNote', {
@@ -319,7 +353,7 @@
 	{/each}
 {/snippet}
 
-{#snippet marker(system: SystemId, x: number, y: number)}
+{#snippet marker(system: AccuracySystemId, x: number, y: number)}
 	{#if system === 'chatgpt'}
 		<rect
 			class="benchmark-lines__marker"
@@ -332,13 +366,18 @@
 		/>
 	{:else if system === 'hardcover'}
 		<rect class="benchmark-lines__marker" x={x - 5} y={y - 5} width="10" height="10" rx="1" />
+	{:else if system === 'opus55'}
+		<polygon
+			class="benchmark-lines__marker"
+			points={`${x},${y - 6} ${x + 6},${y + 5} ${x - 6},${y + 5}`}
+		/>
 	{:else}
 		<circle class="benchmark-lines__marker" cx={x} cy={y} r="5" />
 	{/if}
 {/snippet}
 
 {#snippet rateRow(
-	system: SystemId,
+	system: AccuracySystemId,
 	hits: number,
 	users: number,
 	interval: [number, number],
@@ -451,10 +490,10 @@
 		<p class="benchmark-note">{overlap}</p>
 	{/if}
 	<ul class="benchmark-pairs">
-		{#each summary.accuracy.paired as pair (pair.a + pair.b)}
+		{#each summary.accuracy.paired as pair, index (pair)}
 			{@const clear = pair.p_exact < SIGNIFICANCE}
-			{@const population = populationOfPair(pair.users)}
-			{@const tipId = 'benchmark-pair-p-' + pair.a + '-' + pair.b}
+			{@const population = populationOfPair(pair)}
+			{@const tipId = 'benchmark-pair-p-' + index}
 			{@const segments = [
 				{ kind: 'a', count: pair.only_a },
 				{ kind: 'both', count: pair.both },
@@ -682,7 +721,7 @@
 				<thead>
 					<tr>
 						<th scope="col">{t(COPY + 'accuracy.historyAxis')}</th>
-						{#each chartRows as { row } (row.system)}
+						{#each historyChartRows as { row } (row.system)}
 							<th scope="col">{systemName(row.system)}</th>
 						{/each}
 					</tr>

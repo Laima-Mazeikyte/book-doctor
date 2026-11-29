@@ -164,17 +164,20 @@ function toEstimate(
 
 /**
  * Compare two authors through the Edge Function.
- *
- * `a` and `b` are the frontend's own author ids. The comparison bundle is built against the
- * same zero-based row index as `authors.json`, and its builder asserts that invariant, so no
- * translation is needed — but it is the one thing that would silently produce a wrong pair if
- * the two artifacts ever drifted apart.
+ * IDs are local to the loaded map release. Validate the ordered identities before rendering.
  */
 export async function compareAuthorsEdge(
 	supabase: SupabaseClient,
-	aId: number,
-	bId: number
+	a: { id: number; name: string },
+	b: { id: number; name: string },
+	webRoot: string
 ): Promise<PairComparison> {
+	const mapVersion = /(?:^|\/)versions\/([A-Za-z0-9][A-Za-z0-9._-]{0,79})\/web\/?$/.exec(
+		webRoot
+	)?.[1];
+	if (!mapVersion) {
+		throw new ComparisonError('Could not identify the loaded Author Map release');
+	}
 	return withTimeout(async (signal) => {
 		const sessionReady = await ensureAnonymousSessionStarted();
 		if (!sessionReady) {
@@ -183,7 +186,7 @@ export async function compareAuthorsEdge(
 
 		signal.throwIfAborted();
 		const { data, error } = await supabase.functions.invoke(COMPARE_AUTHORS_FUNCTION, {
-			body: { author_a_id: aId, author_b_id: bId },
+			body: { author_a_id: a.id, author_b_id: b.id, map_version: mapVersion },
 			signal
 		});
 
@@ -202,11 +205,18 @@ export async function compareAuthorsEdge(
 			throw new ComparisonError(`${COMPARE_AUTHORS_FUNCTION} returned an unexpected shape`);
 		}
 
-		// The function reorients its answer to the ids as asked, so a/b here are already self/reverse.
-		const validated = payload.validated_relationship ?? {
-			present: false,
-			directionality_status: ''
-		};
+		const validated = payload.validated_relationship;
+		if (validated?.source !== mapVersion) {
+			throw new ComparisonError('The comparison dataset does not match the loaded Author Map');
+		}
+		if (
+			payload.author_a?.author_id !== a.id ||
+			payload.author_a.author_name !== a.name ||
+			payload.author_b?.author_id !== b.id ||
+			payload.author_b.author_name !== b.name
+		) {
+			throw new ComparisonError('The comparison returned different authors');
+		}
 		const isRelease = validated.present === true;
 		const mode: ComparisonMode = isRelease ? 'release' : 'on_demand';
 

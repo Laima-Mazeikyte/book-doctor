@@ -104,6 +104,9 @@ export function validateDetailManifest(
 	}
 	validatePositiveInteger('details.book_limit', value.book_limit);
 	validatePositiveInteger('details.recognition_record_limit', value.recognition_record_limit);
+	if (value.recognition_grouping !== 'rank') {
+		throw new ProminenceFormatError('Unsupported details.recognition_grouping.');
+	}
 	if (typeof value.peak_method !== 'string' || !value.peak_method.trim())
 		throw new ProminenceFormatError('details.peak_method must be a non-empty string.');
 	if (
@@ -178,14 +181,6 @@ export function validateManifest(manifest: ProminenceManifest, expectedAuthorCou
 		typeof model.index_is_calibrated_elo !== 'boolean'
 	)
 		throw new ProminenceFormatError('Manifest model calibration fields are not finite.');
-	if (model.tier_weights !== undefined) {
-		if (
-			!Array.isArray(model.tier_weights) ||
-			!model.tier_weights.length ||
-			!model.tier_weights.every((value) => finite(value) && value >= 0)
-		)
-			throw new ProminenceFormatError('model.tier_weights must be finite and nonnegative.');
-	}
 	if (typeof model.mode !== 'string' || !model.mode.trim())
 		throw new ProminenceFormatError('Manifest is missing a usable model mode.');
 	if (model.gate !== undefined) {

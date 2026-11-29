@@ -11,6 +11,7 @@
 	import { featureStanding } from '$lib/lab/book-search/standing';
 	import { BookSearchClient, type SearchResult } from '$lib/lab/book-search/search-client';
 	import { createAuthorProminenceCatalogLoader } from '$lib/lab/author-prominence/catalog-loader';
+	import BookAwards from '$lib/components/books/BookAwards.svelte';
 	import {
 		formatScore,
 		handlePositions,
@@ -189,6 +190,7 @@
 		return current.itemTypes[index] === 'series' ? ids : ids.slice(0, 1);
 	}
 	const detailBook = $derived(detailBooks[selectedVolume] ?? null);
+	const detailAwards = $derived(detailBooks.find((book) => book?.awards?.length)?.awards);
 	const detailGenres = $derived((detailBook?.genres ?? []).slice(0, GENRE_LIMIT));
 
 	function chooseVolume(volumeIndex: number): void {
@@ -995,6 +997,12 @@
 																</div>
 															{/if}
 														</section>
+														<BookAwards
+															awards={detailAwards}
+															heading={population.itemTypes[index] === 'series'
+																? 'Series awards'
+																: 'Awards'}
+														/>
 													</div>
 													{#if population.itemTypes[index] === 'series' && volumes.length > 0}
 														<section

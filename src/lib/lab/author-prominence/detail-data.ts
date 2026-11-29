@@ -9,7 +9,7 @@ import {
 	type ProminenceDetailShard,
 	type ProminenceManifest,
 	type ProminenceRecognitionReceiptTuple,
-	type ProminenceRecognitionTierTuple
+	type ProminenceRecognitionGroupTuple
 } from './types';
 
 export const DETAIL_COLUMNS = [
@@ -62,7 +62,7 @@ function exactColumns(columns: unknown): columns is string[] {
 	return (
 		Array.isArray(columns) &&
 		columns.length === DETAIL_COLUMNS.length &&
-		columns.every((column, index) => column === DETAIL_COLUMNS[index])
+		DETAIL_COLUMNS.every((column) => columns.includes(column))
 	);
 }
 
@@ -118,17 +118,22 @@ function normalizeRecognition(
 	rowLabel: string,
 	recordLimit: number
 ): ProminenceDetailRow[5] {
-	if (!Array.isArray(value)) fail(`${rowLabel}.recognition must be an array of tier groups.`);
-	const groups: ProminenceRecognitionTierTuple[] = [];
-	const seenTiers = new Set<number>();
+	if (!Array.isArray(value)) fail(`${rowLabel}.recognition must be an array of rank groups.`);
+	const groups: ProminenceRecognitionGroupTuple[] = [];
+	const seen = new Set<number>();
 	let totalRecords = 0;
 	for (let groupIndex = 0; groupIndex < value.length; groupIndex++) {
 		const rawGroup = value[groupIndex];
 		if (!Array.isArray(rawGroup) || rawGroup.length !== 2)
-			fail(`${rowLabel}.recognition[${groupIndex}] must contain a tier and receipts.`);
-		const tier = integer(rawGroup[0], `${rowLabel}.recognition[${groupIndex}] tier`, 1, 5);
-		if (seenTiers.has(tier)) fail(`${rowLabel}.recognition contains a duplicate tier.`);
-		seenTiers.add(tier);
+			fail(`${rowLabel}.recognition[${groupIndex}] must contain a rank and receipts.`);
+		const rank = integer(
+			rawGroup[0],
+			`${rowLabel}.recognition[${groupIndex}] rank`,
+			1,
+			Number.MAX_SAFE_INTEGER
+		);
+		if (seen.has(rank)) fail(`${rowLabel}.recognition contains a duplicate rank.`);
+		seen.add(rank);
 		if (!Array.isArray(rawGroup[1]))
 			fail(`${rowLabel}.recognition[${groupIndex}] receipts must be an array.`);
 		const receipts: ProminenceRecognitionReceiptTuple[] = [];
@@ -150,8 +155,15 @@ function normalizeRecognition(
 				rawReceipt[3],
 				`${rowLabel}.recognition[${groupIndex}][${receiptIndex}] status`
 			).toLowerCase();
+			if (status !== 'win' && status !== 'nominee')
+				fail(`${rowLabel}.recognition[${groupIndex}][${receiptIndex}] has an invalid status.`);
 			receipts.push([
-				stringValue(rawReceipt[0], `${rowLabel}.recognition[${groupIndex}][${receiptIndex}] work`),
+				rawReceipt[0] === null
+					? null
+					: stringValue(
+							rawReceipt[0],
+							`${rowLabel}.recognition[${groupIndex}][${receiptIndex}] work`
+						),
 				stringValue(rawReceipt[1], `${rowLabel}.recognition[${groupIndex}][${receiptIndex}] award`),
 				year,
 				status
@@ -160,7 +172,7 @@ function normalizeRecognition(
 			if (totalRecords > recordLimit)
 				fail(`${rowLabel}.recognition contains more than ${recordLimit} records.`);
 		}
-		groups.push([tier, receipts]);
+		groups.push([rank, receipts]);
 	}
 	return groups;
 }
@@ -169,18 +181,22 @@ function normalizeRow(
 	row: unknown,
 	rowIndex: number,
 	start: number,
-	manifest: ProminenceManifest
+	manifest: ProminenceManifest,
+	columnOrder: number[]
 ): NormalizedAuthorDetail {
 	if (!Array.isArray(row) || row.length !== DETAIL_COLUMNS.length)
 		fail(`Detail row ${rowIndex} must contain ${DETAIL_COLUMNS.length} fields.`);
 	const rowLabel = `Detail row ${rowIndex}`;
 	const details = manifest.details;
-	const peakRank = integer(row[0], `${rowLabel}.peak_rank`, 1, details.author_count);
-	if (!Array.isArray(row[1]) || row[1].length !== manifest.model.features.length)
+	const [rawRank, rawWeights, rawYears, rawGenres, rawBooks, rawRecognition] = columnOrder.map(
+		(i) => row[i]
+	);
+	const peakRank = integer(rawRank, `${rowLabel}.peak_rank`, 1, details.author_count);
+	if (!Array.isArray(rawWeights) || rawWeights.length !== manifest.model.features.length)
 		fail(
 			`${rowLabel}.peak_weights must contain ${manifest.model.features.length} feature weights.`
 		);
-	const peakWeights = row[1].map((weight, index) => {
+	const peakWeights = rawWeights.map((weight, index) => {
 		if (!finite(weight) || weight < 0)
 			fail(`${rowLabel}.peak_weights[${index}] must be finite and nonnegative.`);
 		return weight;
@@ -188,22 +204,26 @@ function normalizeRow(
 	const weightTotal = peakWeights.reduce((sum, weight) => sum + weight, 0);
 	if (Math.abs(weightTotal - 1) > DETAIL_WEIGHT_TOLERANCE)
 		fail(`${rowLabel}.peak_weights must sum to 1 within ${DETAIL_WEIGHT_TOLERANCE}.`);
-	const books = normalizeBooks(row[4], rowLabel, details.book_limit);
-	const recognition = normalizeRecognition(row[5], rowLabel, details.recognition_record_limit);
+	const books = normalizeBooks(rawBooks, rowLabel, details.book_limit);
+	const recognition = normalizeRecognition(
+		rawRecognition,
+		rowLabel,
+		details.recognition_record_limit
+	);
 	return {
 		populationIndex: start + rowIndex,
 		peakRank,
 		peakWeights,
-		catalogueYears: normalizeYears(row[2], rowLabel),
-		genres: normalizeGenres(row[3], rowLabel),
+		catalogueYears: normalizeYears(rawYears, rowLabel),
+		genres: normalizeGenres(rawGenres, rowLabel),
 		books: books.map(([bookUlid, title]) => ({ bookUlid, title })),
-		recognition: recognition.flatMap(([tier, receipts]) =>
+		recognition: recognition.flatMap(([rank, receipts]) =>
 			receipts.map(([workTitle, awardName, year, status]) => ({
 				workTitle,
 				awardName,
 				year,
 				status,
-				tier
+				rank
 			}))
 		)
 	};
@@ -250,6 +270,8 @@ export function validateDetailShard(
 		fail(`Detail shard ${shardNumber} must start at population index ${expectedStart}.`);
 	if (!exactColumns(shard.columns))
 		fail(`Detail shard columns must be exactly ${DETAIL_COLUMNS.join(', ')}.`);
+	const columns = shard.columns;
+	const columnOrder = DETAIL_COLUMNS.map((column) => columns.indexOf(column));
 	if (!Array.isArray(shard.rows)) fail('Detail shard rows must be an array.');
 	const expectedRows = Math.min(details.shard_size, details.author_count - expectedStart);
 	if (shard.rows.length !== expectedRows)
@@ -257,7 +279,7 @@ export function validateDetailShard(
 			`Detail shard ${shardNumber} contains ${shard.rows.length} rows; expected ${expectedRows}.`
 		);
 	const rows = shard.rows.map((row, rowIndex) =>
-		normalizeRow(row, rowIndex, expectedStart, manifest)
+		normalizeRow(row, rowIndex, expectedStart, manifest, columnOrder)
 	);
 	return { schema_version: details.schema_version, start: expectedStart, rows };
 }

@@ -41,9 +41,34 @@
 		series?: BookSeriesData | null;
 	}
 	let { book, canonicalUrl, series = null }: Props = $props();
+	type Cover = Pick<Book, 'book_id' | 'coverUrl' | 'title' | 'author'> & {
+		key: string;
+		seriesTitle: string | null;
+	};
 	let coverFailedFor = $state<string | null>(null);
 	let coverReadyFor = $state<string | null>(null);
-	const seriesImagesReady = $derived(coverReadyFor === book.book_id);
+	let pendingCoverFor = $state<string | null>(null);
+	let hasMountedCover = false;
+	let retainedCover = $state.raw<Cover | null>(null);
+	const currentCover = $derived({
+		key: JSON.stringify([book.book_id, book.coverUrl]),
+		book_id: book.book_id,
+		coverUrl: book.coverUrl,
+		title: book.title,
+		author: book.author,
+		seriesTitle: series?.title ?? null
+	});
+	const previousCover = $derived(
+		retainedCover &&
+			retainedCover.key !== currentCover.key &&
+			(retainedCover.book_id === currentCover.book_id ||
+				(retainedCover.seriesTitle !== null &&
+					retainedCover.seriesTitle === currentCover.seriesTitle))
+			? retainedCover
+			: null
+	);
+	const coverLayers = $derived(previousCover ? [previousCover, currentCover] : [currentCover]);
+	const seriesImagesReady = $derived(coverReadyFor === currentCover.key);
 	let authorExpanded = $state(false);
 	const author = $derived(book.author);
 	const currentBookId = $derived(book.book_id);
@@ -94,24 +119,34 @@
 			: `Explore ${book.title}${book.author ? ` by ${book.author}` : ''} on unread.`
 	);
 
-	function releaseSeriesImagesAfterCover(node: HTMLElement) {
-		const bookId = book.book_id;
+	function releaseSeriesImagesAfterCover(node: HTMLElement, cover: Cover) {
+		const key = cover.key;
 		let settled = false;
 		let destroyed = false;
+		let imageLoaded = false;
 		let firstFrame = 0;
 		let secondFrame = 0;
-		coverReadyFor = null;
+		const image = node.querySelector('img');
+		if (!previousCover) retainedCover = null;
+		if (coverFailedFor !== key) coverFailedFor = null;
+		if (coverReadyFor === key) coverReadyFor = null;
+		pendingCoverFor = hasMountedCover && image && !image.complete ? key : null;
+		hasMountedCover = true;
 		const release = () => {
-			if (destroyed) return;
+			if (destroyed || currentCover.key !== key) return;
 			clearTimeout(timeout);
 			cancelAnimationFrame(firstFrame);
 			cancelAnimationFrame(secondFrame);
-			coverReadyFor = bookId;
+			if (pendingCoverFor === key) pendingCoverFor = null;
+			coverReadyFor = key;
+			retainedCover = imageLoaded ? currentCover : null;
 		};
 		const settle = (failed: boolean) => {
-			if (settled || destroyed) return;
+			if (settled || destroyed || currentCover.key !== key) return;
 			settled = true;
-			if (failed) coverFailedFor = bookId;
+			imageLoaded = image !== null && !failed;
+			if (pendingCoverFor === key) pendingCoverFor = null;
+			if (failed) coverFailedFor = key;
 			// Give the main cover a paint opportunity before adding thumbnail requests.
 			firstFrame = requestAnimationFrame(() => {
 				secondFrame = requestAnimationFrame(release);
@@ -120,9 +155,9 @@
 		// A cover gets a head start, but cannot indefinitely hold unrelated sections.
 		// Release directly at the deadline, even if animation frames are suspended.
 		const timeout = setTimeout(() => {
-			if (!settled) {
+			if (!settled && currentCover.key === key) {
 				settled = true;
-				coverFailedFor = bookId;
+				coverFailedFor = key;
 			}
 			release();
 		}, 5_000);
@@ -130,7 +165,6 @@
 		const failed = () => settle(true);
 		node.addEventListener('load', loaded, true);
 		node.addEventListener('error', failed, true);
-		const image = node.querySelector('img');
 		if (!image) settle(false);
 		else if (image.complete) settle(image.naturalWidth === 0);
 		return {
@@ -229,23 +263,36 @@
 	<LibraryLoadNotice collections={['ratings', 'bookmarks', 'dismissals']} />
 	<div class="book-layout">
 		<div class="cover-column">
-			{#key book.book_id}
-				<div
-					class="book-cover"
-					class:book-cover--not-interested={dismissed}
-					use:releaseSeriesImagesAfterCover
-				>
-					{#if book.coverUrl && coverFailedFor !== book.book_id}
-						<img src={book.coverUrl} alt={`Cover of ${book.title}`} fetchpriority="high" />
-					{:else}
-						<div class="cover-fallback">
-							<BookOpen size={40} aria-hidden="true" /><span>{book.title}</span><small
-								>{book.author}</small
-							>
-						</div>
-					{/if}
-				</div>
-			{/key}
+			<div class="book-cover" class:book-cover--not-interested={dismissed}>
+				{#each coverLayers as cover (cover.key)}
+					{@const current = cover.key === currentCover.key}
+					{@const showImage = cover.coverUrl && coverFailedFor !== cover.key}
+					{@const showPlaceholder =
+						!showImage || (current && !previousCover && pendingCoverFor === cover.key)}
+					<div
+						class="book-cover__layer"
+						class:book-cover__layer--waiting={current && coverLayers.length > 1}
+						aria-hidden={current ? undefined : true}
+						use:releaseSeriesImagesAfterCover={cover}
+					>
+						{#if showImage}
+							<img
+								class:book-cover__image--waiting={showPlaceholder}
+								src={cover.coverUrl}
+								alt={current ? `Cover of ${cover.title}` : ''}
+								fetchpriority="high"
+							/>
+						{/if}
+						{#if showPlaceholder}
+							<div class="cover-fallback">
+								<BookOpen size={40} aria-hidden="true" /><span>{cover.title}</span><small
+									>{cover.author}</small
+								>
+							</div>
+						{/if}
+					</div>
+				{/each}
+			</div>
 			<div class="library-actions">
 				<button
 					class="action-button save-button"
@@ -385,7 +432,7 @@
 						No description available.
 					</p>{/if}
 			</div>
-			<BookAwards awards={book.awards} />
+			<BookAwards awards={book.awards} heading={series ? 'Series awards' : 'Awards'} />
 		</div>
 
 		<aside class="personal-column" aria-label="Book recommendations">
@@ -469,6 +516,21 @@
 	}
 	.book-correction {
 		max-width: 48rem;
+	}
+	.book-cover {
+		display: grid;
+	}
+	.book-cover__layer {
+		display: grid;
+		grid-area: 1 / 1;
+		min-width: 0;
+	}
+	.book-cover__layer > * {
+		grid-area: 1 / 1;
+	}
+	.book-cover__layer--waiting,
+	.book-cover__image--waiting {
+		visibility: hidden;
 	}
 	.book-cover--not-interested {
 		opacity: 0.3;

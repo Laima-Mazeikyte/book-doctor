@@ -76,30 +76,35 @@ describe('stored book annotation mapping', () => {
 	});
 	it('sorts full award lists without deduplicating backend assignments', () => {
 		const awards = [
-			{ tier: 2, name: 'Second tier', status: 'winner', year: 2025 },
-			{ tier: 1, name: 'Nomination', status: 'nominee', year: 2025 },
-			{ tier: 1, name: 'Unknown year', status: 'winner', year: null },
-			{ tier: 1, name: 'Earlier', status: 'winner', year: 2020 },
-			{ tier: 1, name: 'Recent', status: 'winner', year: 2024 }
+			{ rank: 42, name: 'Lower-ranked award', status: 'winner', year: 2025 },
+			{ rank: 1, name: 'Nomination', status: 'nominee', year: 2025 },
+			{ rank: 1, name: 'Unknown year', status: 'winner', year: null },
+			{ rank: 1, name: 'Earlier', status: 'winner', year: 2020 },
+			{ rank: 1, name: 'Recent', status: 'winner', year: 2024 }
 		];
 		expect(normalizeAwards(awards).map((a) => a.name)).toEqual([
-			'Recent',
-			'Earlier',
 			'Unknown year',
+			'Earlier',
+			'Recent',
 			'Nomination',
-			'Second tier'
+			'Lower-ranked award'
 		]);
 		expect(normalizeAwards([awards[0], awards[0]])).toHaveLength(2);
+	});
+	it('requires a valid rank for every award', () => {
+		const ranked = { rank: 42, name: 'Ranked award', status: 'nominee', year: null };
+		const unranked = { name: 'Unranked award', status: 'winner', year: 2020 };
+		expect(normalizeAwards([unranked, ranked, { ...unranked, rank: 0 }])).toEqual([ranked]);
 	});
 	it('keeps valid awards alongside malformed entries and records a diagnostic', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		try {
-			const valid = { tier: 1, name: 'Award', status: 'winner', year: null };
+			const valid = { rank: 1, name: 'Award', status: 'winner', year: null };
 			const result = mapBookRowToBook({
 				...row,
 				awards: [
 					valid,
-					{ ...valid, tier: 0 },
+					{ ...valid, rank: 0 },
 					{ ...valid, status: 'shortlist' },
 					{ ...valid, year: 'unknown' }
 				]
@@ -139,7 +144,7 @@ describe('stored book annotation mapping', () => {
 			fetchedAt: 1000,
 			source: { kind: 'curated', requestId: '42' },
 			books: [
-				{ ...book, awards: [{ tier: 1, name: 'Do not cache', status: 'winner', year: null }] }
+				{ ...book, awards: [{ rank: 1, name: 'Do not cache', status: 'winner', year: null }] }
 			]
 		});
 		expect(cache.read('reader')?.books[0]).toEqual(JSON.parse(JSON.stringify(book)));

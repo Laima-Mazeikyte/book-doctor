@@ -1,5 +1,5 @@
 /**
- * Refresh canonical filter labels and the author search index from public.books.
+ * Refresh filter labels and the author search index from the full public catalogue.
  * Run locally with: node --env-file=.env --env-file=.env.local scripts/generate-recommendation-filter-options.mjs
  * The author index is fetched only when someone searches for an author.
  */
@@ -19,27 +19,6 @@ const pageSize = 1000;
 const genres = new Set();
 const keywords = new Set();
 const authors = new Map();
-// These catalog-only authors are unsupported by the current recommendation snapshot.
-const unsupportedAuthors = new Set([
-	'Adam Jacobson',
-	'Adrian Conan Doyle',
-	'Beth Vaughan',
-	'Chloe C. Penaranda',
-	'Dirk Cussler',
-	'Doug Naylor',
-	'Gigi McCaffrey',
-	'Gina Mayer',
-	'Guy Adams',
-	'Herman Parish',
-	'J.M. Walker',
-	'Kaja Foglio',
-	'Lisa Lang Blakeney',
-	'Richard Pini',
-	'S.J. Day',
-	'Sandy Blair',
-	'Todd McCaffrey',
-	'Tracey Jane Jackson'
-]);
 let lastBookId = '';
 let rowsRead = 0;
 while (true) {
@@ -51,9 +30,14 @@ while (true) {
 	if (lastBookId) query = query.gt('book_id', lastBookId);
 	const { data, error } = await query;
 	if (error) throw error;
-	for (const row of data ?? []) {
+	if (!data?.length) break;
+	const nextBookId = data.at(-1).book_id;
+	if (typeof nextBookId !== 'string' || nextBookId <= lastBookId) {
+		throw new Error('Catalog pagination did not advance.');
+	}
+	for (const row of data) {
 		const author = typeof row.author === 'string' ? row.author.trim() : '';
-		if (author && !unsupportedAuthors.has(author)) {
+		if (author) {
 			authors.set(author, (authors.get(author) ?? 0) + 1);
 		}
 		for (const column of genreColumns) {
@@ -65,10 +49,11 @@ while (true) {
 			if (label) keywords.add(label);
 		}
 	}
-	rowsRead += data?.length ?? 0;
-	if (!data?.length || data.length < pageSize) break;
-	lastBookId = data.at(-1).book_id;
+	rowsRead += data.length;
+	lastBookId = nextBookId;
 }
+
+if (!rowsRead) throw new Error('Cannot export filter options from an empty public catalogue.');
 
 const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' });
 const output = {

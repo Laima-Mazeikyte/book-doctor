@@ -121,7 +121,7 @@ const INTERPRETATION_FIELDS = [
 	'absence_from_validated_relationships_means_no_validated_claim_not_no_relationship'
 ] as const;
 
-function allowlistedComparisonResult(raw: unknown): JsonObject {
+function allowlistedComparisonResult(raw: unknown) {
 	const result = requireObject(raw, 'result');
 	const authorA = requireObject(result.author_a, 'author_a');
 	const authorB = requireObject(result.author_b, 'author_b');
@@ -176,10 +176,14 @@ Deno.serve(async (request: Request) => {
 		author_a_id?: unknown;
 		author_b_id?: unknown;
 		dataset_version?: unknown;
+		map_version?: unknown;
 	};
 	try {
 		payload = await request.json();
 	} catch {
+		return response({ error: 'invalid_json' }, 400, origin);
+	}
+	if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
 		return response({ error: 'invalid_json' }, 400, origin);
 	}
 
@@ -199,6 +203,14 @@ Deno.serve(async (request: Request) => {
 	}
 	if (authorA === authorB) {
 		return response({ error: 'authors_must_differ' }, 400, origin);
+	}
+
+	const mapVersion = payload.map_version;
+	if (
+		mapVersion !== undefined &&
+		(typeof mapVersion !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(mapVersion))
+	) {
+		return response({ error: 'invalid_map_version' }, 400, origin);
 	}
 
 	let datasetVersion = pinnedDatasetVersion;
@@ -224,7 +236,11 @@ Deno.serve(async (request: Request) => {
 		if (!row || !('result' in row)) {
 			throw new Error('comparison query returned no result');
 		}
-		return response(allowlistedComparisonResult(row.result), 200, origin);
+		const result = allowlistedComparisonResult(row.result);
+		if (mapVersion !== undefined && result.validated_relationship.source !== mapVersion) {
+			return response({ error: 'comparison_map_version_mismatch' }, 409, origin);
+		}
+		return response(result, 200, origin);
 	} catch (error) {
 		const code =
 			typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';

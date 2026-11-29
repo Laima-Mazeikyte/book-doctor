@@ -400,7 +400,8 @@
 	>
 		<div class="main-min">
 			<!-- Enabling the next page's fade must not remount the current page while code loads. -->
-			{#key page.url.pathname}
+			<!-- Book pages update their content in place so the series strip can retain its covers. -->
+			{#key page.route.id === '/books/[slug]' ? page.route.id : page.url.pathname}
 				<div
 					class="page-enter"
 					in:fade={{ duration: pageEnterTransition ? 150 : 0, easing: cubicOut }}

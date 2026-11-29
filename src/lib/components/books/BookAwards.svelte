@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { normalizeAwards } from '$lib/books/annotations';
-	let { awards }: { awards: unknown } = $props();
+	let { awards, heading = 'Awards' }: { awards: unknown; heading?: string } = $props();
 	const id = $props.id();
 	let expandedAwards = $state.raw<unknown>(null);
 	const entries = $derived(normalizeAwards(awards));
@@ -10,16 +10,18 @@
 
 {#if entries.length}
 	<section class="book-awards" aria-labelledby="{id}-heading">
-		<h2 id="{id}-heading">Awards</h2>
+		<h2 id="{id}-heading">{heading}</h2>
 		<ul id="{id}-list">
 			{#each visibleEntries as award, index (index)}
 				<li>
 					<span class="award-name">{award.name}</span>
-					<span class="award-detail"
-						><span class:winner={award.status === 'winner'}
+					<span class="award-detail">
+						<span>Award rank #{award.rank}</span>&nbsp;·&nbsp;<span
+							class:winner={award.status === 'winner'}
 							>{award.status === 'winner' ? 'Winner' : 'Nominee'}</span
-						>{#if award.year !== null}<span> · {award.year}</span>{/if}</span
-					>
+						>
+						{#if award.year !== null}&nbsp;·&nbsp;<span>{award.year}</span>{/if}
+					</span>
 				</li>
 			{/each}
 		</ul>

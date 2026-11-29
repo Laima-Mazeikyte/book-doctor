@@ -12,7 +12,9 @@ import {
 import LandingFeedHarness from './test-support/LandingFeedHarness.svelte';
 
 vi.mock('$lib/maintenance', () => ({ MAINTENANCE_ON: false }));
-vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
+vi.mock('$app/paths', () => ({ resolve: (path: string) => path, assets: '', base: '' }));
+vi.mock('$app/navigation', () => ({ preloadCode: vi.fn(async () => {}) }));
+vi.mock('./landingAssets', () => ({ waitForLandingAssets: vi.fn(async () => {}) }));
 const session = (id = 'owner', anonymous = false) =>
 	({
 		access_token: 'fixture-token',

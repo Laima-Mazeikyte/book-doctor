@@ -196,7 +196,13 @@
 						{/each}
 					</div>
 				{:else}
-					<p class="group-empty" data-copy-placeholder="empty-group">[COPY: empty-group]</p>
+					{@const copyKey = [
+						'insufficient_candidates',
+						'insufficient_dated_positive_evidence'
+					].includes(group.reason)
+						? `empty-group:${group.reason}`
+						: 'empty-group'}
+					<p class="group-empty" data-copy-placeholder={copyKey}>[COPY: {copyKey}]</p>
 				{/if}
 			</div>
 		</div>

@@ -36,6 +36,7 @@ these versioned migrations in order (not again on the installed shared project):
 6. 20261028010000_series_number_range.sql: finite positions >=0.01 without an upper cap.
 7. 20261028020000_series_book_detail.sql: get_book_detail_with_series(p_slug text).
 8. 20261101000000_book_connections.sql: dataset-independent connection schema/RPC.
+9. 20261129000000_ranked_book_awards.sql: rank validation for book award entries.
 
 Files are under supabase/migrations/. Series storage/import is independent of slugs;
 the detail function requires slugs and should be installed afterward. A foreground
@@ -48,6 +49,7 @@ not additional steps on this installed database.
 The [backend contract](../backend/book-annotations.md) defines manifest.json and
 books.jsonl, schema v2, a new export_version and existing public ULID identities.
 Do not regenerate public IDs or assigned slugs when uploading a new catalog.
+Apply the ranked book awards migration before importing award entries with ranks.
 
 Run from book-doctor:
 

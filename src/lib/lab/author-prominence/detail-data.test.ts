@@ -11,6 +11,7 @@ const details = {
 	path_pattern: 'details/{shard}.json',
 	book_limit: 4,
 	recognition_record_limit: 5,
+	recognition_grouping: 'rank' as const,
 	peak_method: 'grid_1pct',
 	peak_weight_quantum: 0.01,
 	generated_utc: '2026-08-29T00:00:00Z'
@@ -58,10 +59,35 @@ describe('author prominence detail shards', () => {
 			peakRank: 1,
 			books: [{ bookUlid: bookId, title: 'A book' }],
 			recognition: [
-				{ workTitle: 'A book', awardName: 'A prize', year: 2020, status: 'win', tier: 3 }
+				{ workTitle: 'A book', awardName: 'A prize', year: 2020, status: 'win', rank: 3 }
 			]
 		});
 		expect(normalized.rows[1].populationIndex).toBe(1);
+	});
+
+	it('decodes ranks by column name and keeps a career honor without a title', () => {
+		const first = row(0);
+		first[5] = [
+			[1, [[null, 'Nobel Prize in Literature', 2017, 'win']]],
+			[42, [['A book', 'A prize', null, 'nominee']]]
+		];
+		const second = row(1);
+		const original = payload([first, second]);
+		const shuffled = {
+			...original,
+			columns: [...(original.columns as string[])].reverse(),
+			rows: [first, second].map((entry) => [...entry].reverse())
+		};
+		expect(validateDetailShard(shuffled, manifest, 0).rows[0].recognition).toEqual([
+			{
+				workTitle: null,
+				awardName: 'Nobel Prize in Literature',
+				year: 2017,
+				status: 'win',
+				rank: 1
+			},
+			{ workTitle: 'A book', awardName: 'A prize', year: null, status: 'nominee', rank: 42 }
+		]);
 	});
 
 	it('rejects incorrect starts, columns, row counts, weights, books, years, genres, and receipts', () => {
@@ -87,7 +113,7 @@ describe('author prominence detail shards', () => {
 					[]
 				]
 			]),
-			payload([[2, [1, 0, 0], null, ['Fantasy'], [[bookId, 'A book']], [[6, []]]]]),
+			payload([row(), [2, [1, 0, 0], null, ['Fantasy'], [[bookId, 'A book']], [[0, []]]]]),
 			payload([
 				[
 					2,

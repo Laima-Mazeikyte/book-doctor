@@ -86,6 +86,22 @@ describe('filtered recommendation payloads', () => {
 		expect(buildRecommendationFilters(draft)).toEqual(filters);
 	});
 
+	it('round-trips bounds and starting-book directions for character description and prose craft', () => {
+		const filters = {
+			seed_book_id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+			dimensions: {
+				character_description: { min: 0.67, max: 1 },
+				prose_craft: { min: 0, max: 0.33 }
+			},
+			relative_dimensions: { character_description: -0.15, prose_craft: 0.15 }
+		};
+		expect(buildRecommendationFilters(draftFromFilters(filters))).toEqual(filters);
+		expect(describeFilters(filters)).toContain(
+			'[COPY: relative-dimension:character_description:negative]'
+		);
+		expect(describeFilters(filters)).toContain('[COPY: relative-dimension:prose_craft:positive]');
+	});
+
 	it('rejects reversed ranges and numeric strings that are not finite numbers', () => {
 		const draft = emptyFilterDraft();
 		draft.pages = { min: '400', max: '200' };

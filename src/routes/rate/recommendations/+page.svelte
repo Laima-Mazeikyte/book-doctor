@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { FlavorEvidence } from '$lib/recommendations/flavorGroups';
+	import type { FlavorEvidenceForDisplay } from '$lib/recommendations/flavorGroups';
 	import { withTimeout } from '$lib/requests/timeout';
 	import LibraryLoadNotice from '$lib/components/LibraryLoadNotice.svelte';
 	import RecommendationLoadNotice from '$lib/components/RecommendationLoadNotice.svelte';
@@ -155,7 +155,7 @@
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
 			const data: {
 				books?: Book[];
-				flavorEvidenceByBookId?: Record<string, FlavorEvidence>;
+				flavorEvidenceByBookId?: Record<string, FlavorEvidenceForDisplay>;
 				flavorReferenceBooksById?: Record<string, Book>;
 				hasRuns?: boolean;
 				lastRecommendedAt?: Record<string, number>;

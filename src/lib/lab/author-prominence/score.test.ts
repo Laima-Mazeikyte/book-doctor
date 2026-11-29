@@ -24,7 +24,7 @@ const COLUMNS = [
 	'reach_z',
 	'recognition_z',
 	'n_books',
-	'best_tier',
+	'best_award_rank',
 	'n_awards',
 	'concentration',
 	'has_recognition'
@@ -64,7 +64,6 @@ function manifest(overrides: Partial<ProminenceManifest> = {}): ProminenceManife
 			index_scale: 173.71779276130076,
 			index_is_calibrated_elo: false,
 			mode: 'prominence',
-			tier_weights: [100, 40, 15, 6, 2],
 			gate: { min_books: 2 },
 			...overrides.model
 		},
@@ -77,6 +76,7 @@ function manifest(overrides: Partial<ProminenceManifest> = {}): ProminenceManife
 			path_pattern: 'details/{shard}.json',
 			book_limit: 4,
 			recognition_record_limit: 5,
+			recognition_grouping: 'rank',
 			peak_method: 'grid_1pct',
 			peak_weight_quantum: 0.01,
 			generated_utc: '2026-07-27T17:50:10Z'
@@ -116,7 +116,6 @@ describe('buildPopulation', () => {
 		expect(population.names[0]).toBe('J.K. Rowling');
 		expect(population.z[0][0]).toBeCloseTo(1.937895, 6);
 		expect(population.z[1][0]).toBeCloseTo(3.66119, 6);
-		expect(population.bestTier[0]).toBe(2);
 		expect(population.concentration[0]).toBeCloseTo(0.0649, 4);
 	});
 
@@ -133,6 +132,18 @@ describe('buildPopulation', () => {
 			'author-3',
 			'author-4'
 		]);
+	});
+
+	it('accepts a large award rank and a null rank in the rank-based release', () => {
+		const rankColumn = COLUMNS.indexOf('best_award_rank');
+		const rows = ROWS.map((row, i) =>
+			row.map((value, column) => (column === rankColumn ? (i === 0 ? 821 : null) : value))
+		);
+		expect(buildPopulation({ columns: COLUMNS, rows }, manifest()).count).toBe(rows.length);
+		rows[0][rankColumn] = 0;
+		expect(() => buildPopulation({ columns: COLUMNS, rows }, manifest())).toThrow(
+			'invalid best_award_rank'
+		);
 	});
 
 	/**
@@ -170,14 +181,12 @@ describe('buildPopulation', () => {
 		expect(() => buildPopulation(short, manifest())).toThrow(/fields, expected/);
 	});
 
-	// `best_tier` is null for every author with no recorded award; 0 stands in for it.
-	it('represents a null best_tier as zero', () => {
+	it('accepts missing award metadata for authors with no recorded award', () => {
 		const withNull = {
 			columns: COLUMNS,
 			rows: [['Nobody', 0.1, 0.1, 0.1, 2, null, 0, null, 0]]
 		};
 		const population = buildPopulation(withNull, manifest());
-		expect(population.bestTier[0]).toBe(0);
 		expect(Number.isNaN(population.concentration[0])).toBe(true);
 	});
 });

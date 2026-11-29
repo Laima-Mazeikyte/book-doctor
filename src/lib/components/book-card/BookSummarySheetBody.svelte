@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { FlavorEvidence } from '$lib/recommendations/flavorGroups';
+	import type { FlavorEvidenceForDisplay } from '$lib/recommendations/flavorGroups';
 	import type { Snippet } from 'svelte';
 	import { authStore, authReady } from '$lib/stores/auth';
 	import { canUseLibraryAction, userLibraryHydrationStore } from '$lib/stores/userLibrary';
@@ -19,7 +19,7 @@
 
 	interface Props {
 		book: Book;
-		flavorEvidence?: FlavorEvidence;
+		flavorEvidence?: FlavorEvidenceForDisplay;
 		flavorReferenceBook?: Book;
 		summaryTitleId: string;
 		displaySummary: string;
@@ -247,7 +247,11 @@
 		<RecommendationPrecedents books={likedBookPrecedents} />
 		<RecommendationAuthorRelationships authors={authorRelationshipAuthors} />
 		<RecommendationDimensionMatches matches={dimensionMatches} />
-		{#if flavorEvidence}
+		{#if flavorEvidence?.groupKey === 'palate_cleanser'}
+			<p data-copy-placeholder="flavor-evidence:palate-cleanser-reference">
+				[COPY: flavor-evidence:palate-cleanser-reference] {flavorReferenceBook?.title ?? ''}
+			</p>
+		{:else if flavorEvidence}
 			<p data-copy-placeholder="flavor-evidence">
 				[COPY: flavor-evidence:{String(flavorEvidence.dimension ?? 'comparison')}] {flavorReferenceBook?.title ??
 					''}

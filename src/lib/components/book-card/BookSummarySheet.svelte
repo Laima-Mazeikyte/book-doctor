@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { FlavorEvidence } from '$lib/recommendations/flavorGroups';
+	import type { FlavorEvidenceForDisplay } from '$lib/recommendations/flavorGroups';
 	import type { DimensionMatch } from '$lib/recommendations/dimensionMatches';
 	import { onDestroy, tick, type Snippet } from 'svelte';
 	import { browser } from '$app/environment';
@@ -23,7 +23,7 @@
 		state: BookSummarySheetState;
 		likedBookPrecedents?: Book[];
 		authorRelationshipAuthors?: string[];
-		flavorEvidence?: FlavorEvidence;
+		flavorEvidence?: FlavorEvidenceForDisplay;
 		flavorReferenceBook?: Book;
 		dimensionMatches?: DimensionMatch[];
 		/** Restore focus to the triggering cover or feed button after closing. */

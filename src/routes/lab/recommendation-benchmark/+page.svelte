@@ -12,6 +12,7 @@
 	} from '$lib/lab/recommendation-benchmark/release';
 	import {
 		BenchmarkFormatError,
+		VERSIONED_MODELS_SCHEMA,
 		type ReaderHistory
 	} from '$lib/lab/recommendation-benchmark/types';
 
@@ -22,6 +23,7 @@
 	let methodologyOpen = $state(false);
 	/** The ChatGPT prompt, opened from the word "prompt" in How it works. */
 	let promptOpen = $state(false);
+	const versionedModels = $derived(release?.manifest.schema_version === VERSIONED_MODELS_SCHEMA);
 
 	/** One history cache per loaded release. */
 	const loadHistory = $derived<((id: string) => Promise<ReaderHistory>) | null>(
@@ -159,7 +161,7 @@
 					{t(COPY + 'readers.heading')}
 				</h2>
 				<p class="benchmark-note">{t(COPY + 'readers.intro')}</p>
-				<BenchmarkReader readers={release.readers} {loadHistory} />
+				<BenchmarkReader readers={release.readers} {loadHistory} {versionedModels} />
 			</section>
 		</div>
 
@@ -181,7 +183,10 @@
 				<p>{t(COPY + 'methodology.readers')}</p>
 				<h3>{t(COPY + 'methodology.contendersHeading')}</h3>
 				<ul class="benchmark-methodology__systems">
-					<li><strong>{t(COPY + 'systems.ours')}:</strong> {t(COPY + 'methodology.ours')}</li>
+					<li>
+						<strong>{t(COPY + 'systems.ours')}:</strong>
+						{t(COPY + 'methodology.ours')}
+					</li>
 					<li>
 						<strong>{t(COPY + 'systems.hardcover')}:</strong>
 						{t(COPY + 'methodology.hardcover')}
@@ -201,6 +206,12 @@
 							<pre id="benchmark-chatgpt-prompt">{chatgptPrompt}</pre>
 						{/if}
 					</li>
+					{#if versionedModels && release.manifest.systems.some((system) => system.id === 'opus55')}
+						<li>
+							<strong>{t(COPY + 'systems.opus55')} {t(COPY + 'methodology.opus55Name')}:</strong>
+							{t(COPY + 'methodology.opus55Method')}
+						</li>
+					{/if}
 				</ul>
 				<h3>{t(COPY + 'methodology.scoringHeading')}</h3>
 				<p>{t(COPY + 'methodology.scoring')}</p>
@@ -217,8 +228,10 @@
 	.benchmark-page {
 		/* Fixed series identity for the whole page: ours, Hardcover, ChatGPT. */
 		--benchmark-ours: var(--color-viz-series-1);
+		--benchmark-unread_v3: color-mix(in srgb, var(--benchmark-ours) 45%, var(--color-text));
 		--benchmark-hardcover: var(--color-viz-series-3);
 		--benchmark-chatgpt: var(--color-viz-series-2);
+		--benchmark-opus55: var(--color-viz-series-alt-1);
 		display: flex;
 		flex-direction: column;
 		gap: clamp(var(--space-4), 2.5vw, var(--space-6));
@@ -297,8 +310,7 @@
 	}
 	/*
 	 * One marker shape per recommender everywhere on the page, the same as the history chart's
-	 * points: Unread a circle, Hardcover a square, ChatGPT a diamond. Shape as well as color, so
-	 * the three stay apart without color vision.
+	 * points: Unread a circle, Hardcover a square, ChatGPT a diamond, and Opus a triangle.
 	 */
 	.benchmark-page :global(.benchmark-key) {
 		display: inline-block;
@@ -314,6 +326,10 @@
 	.benchmark-page :global(.benchmark-key--chatgpt) {
 		border-radius: 1px;
 		transform: rotate(45deg) scale(0.85);
+	}
+	.benchmark-page :global(.benchmark-key--opus55) {
+		border-radius: 0;
+		clip-path: polygon(50% 0, 100% 100%, 0 100%);
 	}
 	.benchmark-page :global(.benchmark-chip) {
 		display: inline-flex;

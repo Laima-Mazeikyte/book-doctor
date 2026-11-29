@@ -3,10 +3,10 @@ import { groupRecognitionReceipts, recognitionStatusLabel } from './presentation
 import type { RecognitionReceipt } from './types';
 
 const receipts: RecognitionReceipt[] = [
-	{ workTitle: 'Second work', awardName: 'Prize B', year: 2021, status: 'shortlist', tier: 2 },
-	{ workTitle: 'First work', awardName: 'Prize A', year: null, status: 'win', tier: 1 },
-	{ workTitle: 'Second work', awardName: 'Prize C', year: 2022, status: 'honor', tier: 3 },
-	{ workTitle: 'First work', awardName: 'Prize A', year: null, status: 'win', tier: 1 }
+	{ workTitle: 'Second work', awardName: 'Prize B', year: 2021, status: 'nominee', rank: 2 },
+	{ workTitle: 'First work', awardName: 'Prize A', year: null, status: 'win', rank: 1 },
+	{ workTitle: 'Second work', awardName: 'Prize C', year: 2022, status: 'win', rank: 2 },
+	{ workTitle: 'First work', awardName: 'Prize A', year: null, status: 'win', rank: 1 }
 ];
 
 describe('recognition presentation', () => {
@@ -17,12 +17,8 @@ describe('recognition presentation', () => {
 		expect(works[1].receipts).toHaveLength(1);
 	});
 
-	it('maps known and unexpected statuses to user-facing labels', () => {
+	it('maps ranked award statuses to user-facing labels', () => {
 		expect(recognitionStatusLabel('win')).toBe('Winner');
-		expect(recognitionStatusLabel('shortlist')).toBe('Shortlisted');
-		expect(recognitionStatusLabel('longlist')).toBe('Longlisted');
 		expect(recognitionStatusLabel('nominee')).toBe('Nominee');
-		expect(recognitionStatusLabel('honor')).toBe('Honor');
-		expect(recognitionStatusLabel('other')).toBe('Recognized');
 	});
 });

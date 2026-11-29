@@ -1,4 +1,4 @@
-import type { Badge, RecognitionReceipt } from './types';
+import type { Badge, RecognitionReceipt, RecognitionStatus } from './types';
 import { t } from '$lib/copy';
 
 export interface RankingEntry {
@@ -28,33 +28,13 @@ export interface ContributionSegment {
 }
 
 export interface RecognitionWork {
-	title: string;
+	title: string | null;
 	receipts: RecognitionReceipt[];
 }
 
 /** User-facing status copy for the compact recognition receipt list. */
-export function recognitionStatusLabel(status: string): string {
-	let key: string;
-	switch (status.trim().toLowerCase()) {
-		case 'win':
-			key = 'win';
-			break;
-		case 'shortlist':
-			key = 'shortlist';
-			break;
-		case 'longlist':
-			key = 'longlist';
-			break;
-		case 'nominee':
-			key = 'nominee';
-			break;
-		case 'honor':
-			key = 'honor';
-			break;
-		default:
-			key = 'recognized';
-	}
-	return t(`lab.authorProminence.detail.recognitionStatus.${key}`);
+export function recognitionStatusLabel(status: RecognitionStatus): string {
+	return t(`lab.authorProminence.detail.recognitionStatus.${status}`);
 }
 
 /** Remove exact duplicate receipts and group by first-seen work without reordering receipts. */
@@ -69,14 +49,15 @@ export function groupRecognitionReceipts(
 			receipt.awardName,
 			receipt.year,
 			receipt.status,
-			receipt.tier
+			receipt.rank
 		]);
 		if (seen.has(key)) continue;
 		seen.add(key);
-		let work = grouped.get(receipt.workTitle);
+		const groupKey = JSON.stringify([receipt.rank, receipt.workTitle]);
+		let work = grouped.get(groupKey);
 		if (!work) {
 			work = { title: receipt.workTitle, receipts: [] };
-			grouped.set(receipt.workTitle, work);
+			grouped.set(groupKey, work);
 		}
 		work.receipts.push(receipt);
 	}

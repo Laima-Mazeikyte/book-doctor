@@ -66,7 +66,6 @@ workerScope.onmessage = (event: MessageEvent<RankingWorkerMessage>) => {
 				z: message.z,
 				hasRecognition: new Uint8Array(count),
 				nBooks: new Int32Array(count),
-				bestTier: new Int8Array(count),
 				nAwards: new Int32Array(count),
 				concentration: new Float64Array(count)
 			};

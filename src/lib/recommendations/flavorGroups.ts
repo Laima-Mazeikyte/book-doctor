@@ -20,6 +20,7 @@ export type FlavorEvidence = {
 	candidate_value?: number;
 	[key: string]: unknown;
 };
+export type FlavorEvidenceForDisplay = FlavorEvidence & { groupKey?: FlavorKey };
 export type FlavorItem = {
 	book_id: string;
 	rank: number;

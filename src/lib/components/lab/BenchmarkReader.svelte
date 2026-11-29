@@ -42,9 +42,10 @@
 		/** The showcase readers, in the order the explorer steps through them. */
 		readers: Reader[];
 		loadHistory: (readerId: string) => Promise<ReaderHistory>;
+		versionedModels?: boolean;
 	}
 
-	let { readers, loadHistory }: Props = $props();
+	let { readers, loadHistory, versionedModels = false }: Props = $props();
 
 	const COPY = 'lab.recommendationBenchmark.';
 	/** Same order as the charts above: Unread, then ChatGPT, then Hardcover. */
@@ -73,6 +74,7 @@
 	);
 
 	function systemName(system: SystemId): string {
+		if (system === 'ours' && versionedModels) return t(COPY + 'systems.ours') + ' v4';
 		return t(COPY + 'systems.' + system);
 	}
 

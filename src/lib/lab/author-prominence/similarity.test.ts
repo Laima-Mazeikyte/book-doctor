@@ -14,7 +14,6 @@ function population(): Population {
 		],
 		hasRecognition: new Uint8Array(5),
 		nBooks: new Int32Array(5),
-		bestTier: new Int8Array(5),
 		nAwards: new Int32Array(5),
 		concentration: new Float64Array(5)
 	};

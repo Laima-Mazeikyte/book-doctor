@@ -224,26 +224,24 @@
 		<GroupedCarousel
 			{groups}
 			bind:activeIndex
-			bookProps={(book, group) => ({
-				bookmarked: $planToReadStore.has(book.id),
-				likedBookPrecedents: likedBookPrecedentsForDisplay[book.book_id] ?? [],
-				authorRelationshipAuthors: authorRelationshipAuthorsForDisplay[book.book_id] ?? [],
-				dimensionMatches: run.dimensionMatchSnapshotsByBookId[book.book_id]?.matches ?? [],
-				flavorEvidence: group.items.find((item) => item.book_id === book.book_id)?.flavor_evidence,
-				flavorReferenceBook:
-					run.flavorReferenceBooksById?.[
-						String(
-							group.items.find((item) => item.book_id === book.book_id)?.flavor_evidence
-								?.reference_book_id ?? ''
-						)
-					],
-				notInterested: $notInterestedStore.has(book.book_id),
-				currentRating: $ratingsStore.get(book.id) ?? null,
-				onBookmark: () => toggleBookmarked(book),
-				onNotInterested: () => toggleNotInterested(book),
-				onRate: (_id, value) => setBookRating(book, value),
-				onRemoveRating: () => removeBookRating(book)
-			})}
+			bookProps={(book, group) => {
+				const evidence = group.items.find((item) => item.book_id === book.book_id)?.flavor_evidence;
+				return {
+					bookmarked: $planToReadStore.has(book.id),
+					likedBookPrecedents: likedBookPrecedentsForDisplay[book.book_id] ?? [],
+					authorRelationshipAuthors: authorRelationshipAuthorsForDisplay[book.book_id] ?? [],
+					dimensionMatches: run.dimensionMatchSnapshotsByBookId[book.book_id]?.matches ?? [],
+					flavorEvidence: evidence && { ...evidence, groupKey: group.key },
+					flavorReferenceBook:
+						run.flavorReferenceBooksById?.[String(evidence?.reference_book_id ?? '')],
+					notInterested: $notInterestedStore.has(book.book_id),
+					currentRating: $ratingsStore.get(book.id) ?? null,
+					onBookmark: () => toggleBookmarked(book),
+					onNotInterested: () => toggleNotInterested(book),
+					onRate: (_id, value) => setBookRating(book, value),
+					onRemoveRating: () => removeBookRating(book)
+				};
+			}}
 		/>
 	{/if}
 </div>

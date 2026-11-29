@@ -41,7 +41,9 @@ describe('AuthorProminenceCatalogLoader', () => {
 
 		await expect(loader.load(` ${book.book_id.toLowerCase()} `)).resolves.toBe(book);
 		expect(mocks.getSupabase).toHaveBeenCalledTimes(1);
-		expect(mocks.resolveBooksByIdsInOrder).toHaveBeenCalledWith(client, [book.book_id]);
+		expect(mocks.resolveBooksByIdsInOrder).toHaveBeenCalledWith(client, [book.book_id], undefined, {
+			includeAwards: true
+		});
 	});
 
 	it('shares in-flight work and reuses successful catalog entries', async () => {

@@ -1,12 +1,14 @@
 /**
- * Types for the recommendation benchmark release (v7, schema 5) written by
- * `temp/benchmarking/export_benchmark_web.py`. Only the fields the page reads are typed.
+ * Data read by the recommendation benchmark page from its versioned web bundle.
  *
  * Every statistic is precomputed by the exporter; the page only formats and draws it.
  */
 
+export const VERSIONED_MODELS_SCHEMA = 6;
 export const SYSTEM_IDS = ['ours', 'hardcover', 'chatgpt'] as const;
+export const ACCURACY_SYSTEM_IDS = ['ours', 'unread_v3', 'hardcover', 'chatgpt'] as const;
 export type SystemId = (typeof SYSTEM_IDS)[number];
+export type AccuracySystemId = (typeof ACCURACY_SYSTEM_IDS)[number] | 'opus55';
 
 /**
  * Who a statistic covers. `all`: every reader of the shared 200-reader comparison cohort.
@@ -15,7 +17,11 @@ export type SystemId = (typeof SYSTEM_IDS)[number];
  * head-to-head comparison.
  */
 export const POPULATION_IDS = ['all', 'shorter', 'unread_2000'] as const;
-export type PopulationId = (typeof POPULATION_IDS)[number];
+export type PopulationId =
+	| (typeof POPULATION_IDS)[number]
+	| 'unread_v3_2000'
+	| 'unread_v4_2000'
+	| 'opus_490';
 
 export class BenchmarkFormatError extends Error {
 	constructor(message: string) {
@@ -25,7 +31,7 @@ export class BenchmarkFormatError extends Error {
 }
 
 export interface SystemInfo {
-	id: SystemId;
+	id: AccuracySystemId;
 	readers: number;
 	/** ChatGPT only: the prompt it was given, shown in "How it works". */
 	prompt?: string;
@@ -39,6 +45,7 @@ export interface PopulationInfo {
 	history_max?: number;
 	/** False for a cohort that is not part of any head-to-head comparison. */
 	direct_comparison?: boolean;
+	history_boundaries?: number[];
 }
 
 export interface BenchmarkManifest {
@@ -57,7 +64,7 @@ export interface BenchmarkManifest {
 
 /** A system's hit rate over every reader of one population. */
 export interface HitRow {
-	system: SystemId;
+	system: AccuracySystemId;
 	population: PopulationId;
 	users: number;
 	hits: number;
@@ -69,8 +76,9 @@ export interface HitRow {
 
 /** Head to head over every reader both systems were tested on. */
 export interface PairedAccuracy {
-	a: SystemId;
-	b: SystemId;
+	a: AccuracySystemId;
+	b: AccuracySystemId;
+	population?: PopulationId;
 	users: number;
 	only_a: number;
 	only_b: number;
@@ -82,7 +90,7 @@ export interface PairedAccuracy {
 export interface GroupRow {
 	group: string;
 	/** Absent for a system with no readers in the group. */
-	systems: Partial<Record<SystemId, { users: number; hits: number }>>;
+	systems: Partial<Record<AccuracySystemId, { users: number; hits: number }>>;
 }
 
 /** Unread's hits in one history group of the separate 2,000-reader cohort. */
@@ -97,7 +105,10 @@ export interface BenchmarkSummary {
 	accuracy: { rows: HitRow[]; paired: PairedAccuracy[] };
 	groups: {
 		history_group: GroupRow[];
-		unread_2000: { history_group: CohortGroupRow[] };
+		unread_2000?: { history_group: CohortGroupRow[] };
+		unread_v3_2000?: { unread_v3: { history_group: CohortGroupRow[] } };
+		unread_v4_2000?: { ours: { history_group: CohortGroupRow[] } };
+		opus_490?: { opus55: { history_group: CohortGroupRow[] } };
 	};
 	/** How the exporter computed every `ci95`; the page labels the whiskers with this method. */
 	uncertainty: { method: string };

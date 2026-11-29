@@ -1,36 +1,54 @@
 {
 	"schemaVersion": 1,
-	"catalogRelease": "v3",
-	"generatedAt": "2026-10-31T01:49:27.749Z",
+	"catalogRelease": "v4",
+	"generatedAt": "2026-11-28T19:46:06.720Z",
 	"origin": "https://unread.world",
 	"source": {
 		"host": "obkbdcbvxyenfecdbvsz.supabase.co",
 		"table": "public.books",
 		"fields": ["book_id", "slug"],
-		"highWatermark": "01KSBH5RYV94ZW3K8JEM30Y84Y",
-		"identitySha256": "4536d9817928139c9b1f711ae11c1632bb8fb2be193927ce86aa4ad9bb7858b6",
+		"highWatermark": "01M7ZTC5QF4CQBNC2G6T5VA51T",
+		"identitySha256": "fcded49a93e5982f7ad22d1ff9c6d14f7ca0d6f6b50302a7db9d7d1e3fb72ddc",
 		"consistency": "Two matching ordered keyset reads of all IDs/slugs and unchanged high watermark; generate between catalog publications."
 	},
-	"bookCount": 118097,
+	"bookCount": 260323,
 	"pageCount": 2,
 	"files": [
 		{
 			"name": "sitemap-books-1.xml",
 			"locations": 50000,
-			"bytes": 4407165,
-			"sha256": "ed350003421a9bec1fc4165dfbc594dfadf31919cc9805c78f8ebb2d8eda0dfa"
+			"bytes": 4406768,
+			"sha256": "d97963dd94c00d6b6dbf0e12d9b5f92d69fdcecb0a39f4f44408da75ba269f01"
 		},
 		{
 			"name": "sitemap-books-2.xml",
 			"locations": 50000,
-			"bytes": 4339039,
-			"sha256": "42c91fd8970bb91fdc99989785b17d4b776f3e06e7f9ff9c567d2e04875bf505"
+			"bytes": 4342674,
+			"sha256": "0c524d055f8decfaa9d5886f1c3f956a85d4713c976a7283716d728fdcfb1663"
 		},
 		{
 			"name": "sitemap-books-3.xml",
-			"locations": 18097,
-			"bytes": 1597496,
-			"sha256": "cfda799fd21ae3a7a2ea39c254a15ecef352f444a69e12a481b06984e96c42ea"
+			"locations": 50000,
+			"bytes": 4442236,
+			"sha256": "84642a11c162e5c034a00a09f63c0cc5365bd76759fc511b89280e2b3ef44a6e"
+		},
+		{
+			"name": "sitemap-books-4.xml",
+			"locations": 50000,
+			"bytes": 4470692,
+			"sha256": "04c3a27acb9e616f26f069cedca239cf7df491e5e464d3904c6e5358aef5980c"
+		},
+		{
+			"name": "sitemap-books-5.xml",
+			"locations": 50000,
+			"bytes": 4578802,
+			"sha256": "8e1ea5fe3463a59cdda59dfe00bb7359ade2462a5528d62948e349ba9d8be9d0"
+		},
+		{
+			"name": "sitemap-books-6.xml",
+			"locations": 10323,
+			"bytes": 1012034,
+			"sha256": "b36726346950f2e843457572605131ef23689ef26863f3b54113281f6d984f15"
 		},
 		{
 			"name": "sitemap-pages.xml",
@@ -40,9 +58,9 @@
 		},
 		{
 			"name": "sitemap.xml",
-			"locations": 4,
-			"bytes": 412,
-			"sha256": "dac0519691458818bfe6dbbdc0f24b303a89736a79e002a7deb75a585c47d5b7"
+			"locations": 7,
+			"bytes": 631,
+			"sha256": "23642116d2ff2cffb382c6171756037b730353e25a9773c9630c3f0f048f9799"
 		}
 	]
 }

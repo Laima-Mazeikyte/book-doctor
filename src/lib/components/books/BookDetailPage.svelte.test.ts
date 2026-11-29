@@ -177,7 +177,7 @@ it('shows the agreed missing-description copy and awards with initial book metad
 		book: {
 			...book,
 			summary: undefined,
-			awards: [{ tier: 1, name: 'Example Award', status: 'winner', year: null }]
+			awards: [{ rank: 1, name: 'Example Award', status: 'winner', year: null }]
 		}
 	});
 	await expect
@@ -186,6 +186,10 @@ it('shows the agreed missing-description copy and awards with initial book metad
 	await expect.element(screen.getByRole('heading', { name: 'Awards', exact: true })).toBeVisible();
 	await expect.element(screen.getByText('Winner', { exact: true })).toBeVisible();
 	expect(document.querySelector('.book-awards')?.textContent).not.toContain('Awarded to');
+	await screen.rerender({ series: { title: 'Example series', number: 1, members: [] } });
+	await expect
+		.element(screen.getByRole('heading', { name: 'Series awards', exact: true }))
+		.toBeVisible();
 	screen.unmount();
 });
 

@@ -7,7 +7,9 @@ import { createRateFeedController } from './rateFeedController';
 import LandingFeedHarness from './test-support/LandingFeedHarness.svelte';
 
 vi.mock('$lib/maintenance', () => ({ MAINTENANCE_ON: true }));
-vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
+vi.mock('$app/paths', () => ({ resolve: (path: string) => path, assets: '', base: '' }));
+vi.mock('$app/navigation', () => ({ preloadCode: vi.fn(async () => {}) }));
+vi.mock('./landingAssets', () => ({ waitForLandingAssets: vi.fn(async () => {}) }));
 
 it('does not prepare an existing session during maintenance', async () => {
 	const readLatest = vi.fn();

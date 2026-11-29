@@ -12,21 +12,22 @@ it('omits empty award sections and keeps valid entries alongside malformed ones'
 	}
 	const screen = render(BookAwards, {
 		awards: [
-			{ tier: 1, name: 'Award', status: 'winner', year: null },
-			{ tier: 9, name: 'Bad', status: 'winner', year: 2020 }
+			{ rank: 42, name: 'Award', status: 'nominee', year: 2019 },
+			{ rank: 0, name: 'Bad', status: 'winner', year: 2020 }
 		]
 	});
 	await expect.element(screen.getByRole('heading', { name: 'Awards', exact: true })).toBeVisible();
 	await expect.element(screen.getByText('Award', { exact: true })).toBeVisible();
 	expect(document.querySelectorAll('.book-awards li')).toHaveLength(1);
-	expect(document.querySelector('.award-detail')?.textContent).toBe('Winner');
+	await expect.element(screen.getByText('Award rank #42', { exact: false })).toBeVisible();
+	await expect.element(screen.getByText('Nominee', { exact: true })).toBeVisible();
 	screen.unmount();
 });
 
 it('shows the first six awards by importance and expands or collapses the full list', async () => {
 	for (const count of [1, 6, 7, 40]) {
 		const awards = Array.from({ length: count }, (_, i) => ({
-			tier: (i % 5) + 1,
+			rank: (i % 5) + 1,
 			name: `Example Award ${i}`,
 			status: i % 2 ? 'nominee' : 'winner',
 			year: i % 3 ? 2024 : null
@@ -55,7 +56,7 @@ it('shows the first six awards by importance and expands or collapses the full l
 
 it('starts collapsed when a different book supplies a new award list', async () => {
 	const awards = Array.from({ length: 8 }, (_, i) => ({
-		tier: 1,
+		rank: 1,
 		name: `Award ${i}`,
 		status: 'winner',
 		year: 2024
@@ -70,7 +71,7 @@ it('starts collapsed when a different book supplies a new award list', async () 
 
 it('wraps long award names in wide and narrow layouts without horizontal overflow', async () => {
 	const awards = Array.from({ length: 10 }, (_, i) => ({
-		tier: 1,
+		rank: 1,
 		name: `A long award name ${i} ${'LongName'.repeat(15)}`,
 		status: 'winner',
 		year: 2024

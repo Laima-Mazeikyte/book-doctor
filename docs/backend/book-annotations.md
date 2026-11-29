@@ -65,13 +65,13 @@ This is an illustrative record, not an award claim about an actual book.
 	},
 	"awards": [
 		{
-			"tier": 1,
+			"rank": 1,
 			"name": "Example Award",
 			"status": "winner",
 			"year": 2024
 		},
 		{
-			"tier": 3,
+			"rank": 42,
 			"name": "Another Award",
 			"status": "nominee",
 			"year": null
@@ -94,7 +94,7 @@ Explicit JSON null is a value; an omitted required property is an incompatible r
 | `band`           | `top_0_1_percent`, `top_1_percent`, `top_5_percent`, `top_10_percent`, or null below those tiers.                                       |
 | `series_title`   | Optional book-ranking context for an inherited series standing; string or null.                                                         |
 | `awards`         | Complete final array for this book; `[]` means processed with no awards; null means no award data supplied and clears a previous value. |
-| Award `tier`     | Integer 1–5; 1 is best.                                                                                                                 |
+| Award `rank`     | Positive integer, up to 9,007,199,254,740,991. Lower ranks come first.                                                                  |
 | Award `name`     | Nonempty display name.                                                                                                                  |
 | Award `status`   | Exactly `winner` or `nominee`.                                                                                                          |
 | Award `year`     | Integer when known, otherwise null; include the property either way.                                                                    |

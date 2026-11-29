@@ -10,7 +10,6 @@ const population: Population = {
 	z: [Float64Array.from([1, -1]), Float64Array.from([0, 1]), Float64Array.from([0, 0])],
 	hasRecognition: Uint8Array.from([1, 1]),
 	nBooks: new Int32Array(2),
-	bestTier: new Int8Array(2),
 	nAwards: new Int32Array(2),
 	concentration: new Float64Array(2)
 };
