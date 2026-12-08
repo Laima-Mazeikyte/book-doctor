@@ -32,6 +32,21 @@ describe('parseGoodreadsCsv', () => {
 		]);
 	});
 
+	it('accepts whole-star ratings written as decimals and still skips zero', async () => {
+		const csv = [
+			HEADER,
+			line('111', 'Rated Book', 'Jane Doe', '4.0'),
+			line('222', 'Another Rated Book', 'John Roe', '5.00'),
+			line('333', 'Unrated Book', 'Pat Doe', '0.0')
+		].join('\n');
+
+		const { rows } = await parseGoodreadsCsv(csv);
+		expect(rows.map(({ goodreads_id, rating }) => [goodreads_id, rating])).toEqual([
+			[111, 4],
+			[222, 5]
+		]);
+	});
+
 	it('passes NA (null) year when Original Publication Year is blank or unparseable', async () => {
 		const csv = [
 			HEADER,
