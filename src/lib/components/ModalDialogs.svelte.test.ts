@@ -35,7 +35,11 @@ async function chooseCsv() {
 	const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
 	const transfer = new DataTransfer();
 	transfer.items.add(
-		new File(['Title,Author,Rating\nA book,An author,4'], 'ratings.csv', { type: 'text/csv' })
+		new File(
+			['Book Id,Title,Author,My Rating\n1,A book,An author,4\n2,Another book,An author,0'],
+			'ratings.csv',
+			{ type: 'text/csv' }
+		)
 	);
 	input.files = transfer.files;
 	input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -108,6 +112,8 @@ describe('modal keyboard and focus behavior', () => {
 		const { rendered, onClose, button } = mount(GoodreadsSyncModal);
 		await expect.element(rendered.getByRole('dialog')).toBeVisible();
 		await chooseCsv();
+		await expect.element(rendered.getByText('The file contains 2 books.')).toBeVisible();
+		await expect.element(rendered.getByText('1 rating is ready to import.')).toBeVisible();
 		await rendered.getByRole('button', { name: 'Import ratings', exact: true }).click();
 		await expect
 			.element(rendered.getByRole('button', { name: 'Close', exact: true }))

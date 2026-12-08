@@ -128,7 +128,9 @@ function sanitizeDisplay(value: string | undefined): string {
 }
 
 function goodreadsToRow(raw: Record<string, string>): GoodreadsRow | null {
-	const rating = strictInt(raw[COL_RATING]);
+	// Some exports write whole-star ratings as 4.0 instead of 4.
+	const ratingText = raw[COL_RATING]?.trim();
+	const rating = strictInt(ratingText?.replace(/^([0-9]+)\.0+$/, '$1'));
 
 	// Goodreads writes 0 for "unrated", and user_ratings only accepts 1-5, so
 	// unrated rows carry nothing to import.

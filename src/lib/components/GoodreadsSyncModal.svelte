@@ -8,10 +8,10 @@
 	import {
 		parseGoodreadsCsv,
 		GoodreadsCsvError,
-		type GoodreadsCsvErrorCode
+		type GoodreadsCsvErrorCode,
+		type ParsedGoodreadsCsv
 	} from '$lib/goodreads/parseGoodreadsCsv';
 	import { runGoodreadsImport, type ImportMiss } from '$lib/goodreads/runImport';
-	import type { GoodreadsRow } from '$lib/goodreads/types';
 	import { t } from '$lib/copy';
 
 	interface Props {
@@ -28,7 +28,7 @@
 	const ownerId = $derived($authStore.user?.id);
 	let phase = $state<Phase>('select');
 	let jobId = $state<string | undefined>();
-	let rows = $state<GoodreadsRow[]>([]);
+	let parsedCsv = $state<ParsedGoodreadsCsv>({ rows: [], totalDataRows: 0 });
 	let error = $state<string | null>(null);
 	let imported = $state(0);
 	let misses = $state<ImportMiss[]>([]);
@@ -50,7 +50,7 @@
 		importGeneration++;
 		phase = 'select';
 		jobId = undefined;
-		rows = [];
+		parsedCsv = { rows: [], totalDataRows: 0 };
 		error = null;
 		imported = 0;
 		misses = [];
@@ -68,8 +68,7 @@
 		error = null;
 
 		try {
-			const parsed = await parseGoodreadsCsv(file);
-			rows = parsed.rows;
+			parsedCsv = await parseGoodreadsCsv(file);
 			phase = 'preview';
 		} catch (err) {
 			error =
@@ -93,7 +92,7 @@
 
 		error = null;
 		phase = 'importing';
-		const result = await runGoodreadsImport(userId, rows, undefined, jobId);
+		const result = await runGoodreadsImport(userId, parsedCsv.rows, undefined, jobId);
 		if (generation !== importGeneration || get(authStore).user?.id !== userId) return;
 
 		if (result.kind === 'error') {
@@ -154,7 +153,10 @@
 				onchange={handleFileChange}
 			/>
 		{:else if phase === 'preview'}
-			{#if rows.length === 0}
+			<p class="gr-modal__intro">
+				{plural('shared.goodreadsModal.previewFileCount', parsedCsv.totalDataRows)}
+			</p>
+			{#if parsedCsv.rows.length === 0}
 				<p class="gr-modal__intro">{t('shared.goodreadsModal.previewNone')}</p>
 				<div class="gr-modal__actions">
 					<Button variant="secondary" onclick={reset}
@@ -163,7 +165,7 @@
 				</div>
 			{:else}
 				<p class="gr-modal__intro">
-					{plural('shared.goodreadsModal.previewSummary', rows.length)}
+					{plural('shared.goodreadsModal.previewSummary', parsedCsv.rows.length)}
 				</p>
 				<div class="gr-modal__actions">
 					<Button variant="secondary" onclick={reset}
