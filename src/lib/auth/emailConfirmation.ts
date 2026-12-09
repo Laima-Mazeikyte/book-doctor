@@ -1,9 +1,10 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { writable } from 'svelte/store';
 import { startEmailResendCooldown } from './emailResendCooldown';
 
 export type EmailConfirmationFlow = 'signup' | 'guest';
 const guestSetupKey = 'unread:guest-password-setup';
-let guestSetupUserId: string | null = null;
+export const guestPasswordSetupUser = writable<string | null>(null);
 
 export function isVerifiedEmailUser(
 	user: User | null | undefined
@@ -12,7 +13,7 @@ export function isVerifiedEmailUser(
 }
 
 export function setGuestPasswordSetupUser(userId: string | null): void {
-	guestSetupUserId = userId;
+	guestPasswordSetupUser.set(userId);
 	try {
 		if (userId) sessionStorage.setItem(guestSetupKey, userId);
 		else sessionStorage.removeItem(guestSetupKey);
@@ -21,11 +22,11 @@ export function setGuestPasswordSetupUser(userId: string | null): void {
 	}
 }
 
-export function getGuestPasswordSetupUser(): string | null {
+export function restoreGuestPasswordSetupUser(): void {
 	try {
-		return guestSetupUserId ?? sessionStorage.getItem(guestSetupKey);
+		guestPasswordSetupUser.set(sessionStorage.getItem(guestSetupKey));
 	} catch {
-		return guestSetupUserId;
+		// The in-memory setup state is available when storage is disabled.
 	}
 }
 
