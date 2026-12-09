@@ -109,7 +109,13 @@ function authFixture() {
 				state.resendCount++;
 				expect(request.postDataJSON()).toMatchObject({ type: 'signup', email });
 				return state.failResend
-					? route.fulfill({ status: 429, json: { error_code: 'over_email_send_rate_limit' } })
+					? route.fulfill({
+							status: 429,
+							json: {
+								error_code: 'over_email_send_rate_limit',
+								msg: 'For security purposes, you can only request this after 17 seconds.'
+							}
+						})
 					: route.fulfill({ json: {} });
 			}
 			if (url.pathname === '/auth/v1/recover') {
@@ -188,6 +194,7 @@ function authFixture() {
 test('new signup and unconfirmed sign-in show the inbox screen with resend and address editing', async ({
 	page
 }) => {
+	await page.clock.install();
 	const fixture = authFixture();
 	await fixture.install(page.context());
 	await page.goto(origin);
@@ -206,14 +213,28 @@ test('new signup and unconfirmed sign-in show the inbox screen with resend and a
 	).toBeVisible();
 	expect(fixture.state.signupRedirect).toBe(`${origin}/auth/confirm/signup`);
 	await expect(dialog.getByLabel('Password', { exact: true })).toHaveCount(0);
+	const resend = dialog.getByRole('button', { name: 'Resend email', exact: true });
+	const timer = dialog.getByRole('timer');
+	await expect(resend).toBeDisabled();
+	await expect(timer).toHaveText(/^(1:00|0:59)$/);
+	expect(fixture.state.resendCount).toBe(0);
+
+	await page.clock.fastForward(61_000);
+	await expect(resend).toBeEnabled();
 	fixture.state.failResend = true;
-	await dialog.getByRole('button', { name: 'Resend email', exact: true }).click();
+	await resend.click();
 	await expect(dialog.getByRole('alert')).toHaveText('We couldn’t resend the email. Try again.');
+	await expect(resend).toBeDisabled();
+	await expect(timer).toHaveText(/^0:1[67]$/);
+	await page.clock.fastForward(18_000);
+	await expect(resend).toBeEnabled();
+
 	fixture.state.failResend = false;
-	await dialog.getByRole('button', { name: 'Resend email', exact: true }).click();
+	await resend.click();
 	await expect(dialog.getByRole('status')).toHaveText(
 		'Check your inbox for a new confirmation link.'
 	);
+	await expect(resend).toBeDisabled();
 	expect(fixture.state.resendCount).toBe(2);
 
 	await dialog.getByRole('button', { name: 'Use a different email' }).click();
@@ -225,6 +246,7 @@ test('new signup and unconfirmed sign-in show the inbox screen with resend and a
 	await dialog.getByLabel('Password', { exact: true }).fill(password);
 	await dialog.locator('form').getByRole('button', { name: 'Log in', exact: true }).click();
 	await expect(heading).toBeVisible();
+	await expect(resend).toBeDisabled();
 
 	fixture.state.readerConfirmed = true;
 	await page.goto(confirmationLink(fixture.state.signupRedirect, user(readerId), 'signup'));
@@ -236,6 +258,7 @@ test('a guest can verify on another device and set a password for the same user'
 	page,
 	browser
 }) => {
+	await page.clock.install();
 	const fixture = authFixture();
 	await fixture.install(page.context());
 	await seedSession(page, user(guestId, true));
@@ -248,7 +271,11 @@ test('a guest can verify on another device and set a password for the same user'
 	await dialog.getByRole('button', { name: 'Send confirmation email' }).click();
 	await expect(dialog.getByRole('heading', { name: 'Check your email' })).toBeVisible();
 	expect(fixture.state.guestRedirect).toBe(`${origin}/auth/confirm/guest`);
-	await dialog.getByRole('button', { name: 'Resend email' }).click();
+	const resend = dialog.getByRole('button', { name: 'Resend email' });
+	await expect(resend).toBeDisabled();
+	await expect(dialog.getByRole('timer')).toBeVisible();
+	await page.clock.fastForward(61_000);
+	await resend.click();
 	await expect(dialog.getByRole('status')).toHaveText(
 		'Check your inbox for a new confirmation link.'
 	);
@@ -334,6 +361,8 @@ test('expired links offer a fresh signup link and direct a guest without its ses
 	await page.getByLabel('Email', { exact: true }).fill(email);
 	await page.getByRole('button', { name: 'Get a new link' }).click();
 	await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Resend email' })).toBeDisabled();
+	await expect(page.getByRole('timer')).toBeVisible();
 
 	await page.goto(`${origin}/auth/confirm/guest#error_code=otp_expired`);
 	await page.getByRole('button', { name: 'Get a new link' }).click();

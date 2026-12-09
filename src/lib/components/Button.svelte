@@ -16,6 +16,7 @@
 		id?: string;
 		/** Required when using icon-only (no default slot content) for accessibility */
 		'aria-label'?: string;
+		'aria-describedby'?: string;
 		/** When set without native `disabled`, keeps full-opacity styling while exposing unavailable/busy state to AT. */
 		'aria-disabled'?: 'true' | 'false';
 		'aria-busy'?: 'true' | 'false';

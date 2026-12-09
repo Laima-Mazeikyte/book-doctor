@@ -1,5 +1,6 @@
 import { base } from '$app/paths';
 import { isAuthSessionMissingError, type SupabaseClient, type User } from '@supabase/supabase-js';
+import { startEmailResendCooldown } from './emailResendCooldown';
 
 export type EmailConfirmationFlow = 'signup' | 'guest';
 const guestSetupKey = 'unread:guest-password-setup';
@@ -47,6 +48,7 @@ export async function resendEmailConfirmation(
 	try {
 		if (flow === 'signup') {
 			const { error } = await client.auth.resend({ type: 'signup', email, options });
+			startEmailResendCooldown(flow, email, error);
 			return error ? 'failed' : 'sent';
 		}
 
@@ -63,6 +65,7 @@ export async function resendEmailConfirmation(
 		if (user.new_email?.toLowerCase() !== email.toLowerCase()) return 'failed';
 
 		const { error } = await client.auth.updateUser({ email }, options);
+		startEmailResendCooldown(flow, email, error);
 		return error ? 'failed' : 'sent';
 	} catch {
 		return 'failed';

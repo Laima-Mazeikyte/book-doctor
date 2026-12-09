@@ -5,6 +5,7 @@
 	import type { PageProps } from './$types';
 	import Button from '$lib/components/Button.svelte';
 	import EmailConfirmationMessage from '$lib/components/EmailConfirmationMessage.svelte';
+	import ResendEmailButton from '$lib/components/ResendEmailButton.svelte';
 	import { completeAuthSuccess } from '$lib/auth/completeAuthSuccess';
 	import {
 		getGuestPasswordSetupUser,
@@ -12,6 +13,7 @@
 		resendEmailConfirmation,
 		setGuestPasswordSetupUser
 	} from '$lib/auth/emailConfirmation';
+	import { emailResendDeadline } from '$lib/auth/emailResendCooldown';
 	import { getEmailConfirmationSession, getSupabase } from '$lib/supabase';
 	import { t } from '$lib/copy';
 	import { authModalRequestStore } from '$lib/stores/authModalRequest';
@@ -90,7 +92,7 @@
 
 	async function resend(e?: SubmitEvent) {
 		e?.preventDefault();
-		if (busy) return;
+		if (busy || emailResendDeadline(data.flow, email) > Date.now()) return;
 		error = '';
 		message = '';
 		busy = true;
@@ -239,16 +241,18 @@
 						bind:value={email}
 						disabled={busy}
 					/>
-					<Button type="submit" variant="primary" pill disabled={busy}>
-						{t(busy ? 'shared.authModal.sendingResetLink' : 'shared.emailConfirmation.getNewLink')}
-					</Button>
+					<ResendEmailButton
+						type="submit"
+						flow={data.flow}
+						{email}
+						{busy}
+						label={t('shared.emailConfirmation.getNewLink')}
+					/>
 				</form>
 			{/if}
 		{:else if screen === 'inbox'}
 			<EmailConfirmationMessage {email} />
-			<Button variant="primary" pill onclick={() => void resend()} disabled={busy}>
-				{t(busy ? 'shared.authModal.sendingResetLink' : 'shared.emailConfirmation.resend')}
-			</Button>
+			<ResendEmailButton flow={data.flow} {email} {busy} onclick={() => void resend()} />
 			<Button
 				variant="secondary"
 				pill

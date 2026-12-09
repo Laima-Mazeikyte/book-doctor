@@ -5,6 +5,7 @@
 	import { resolve } from '$app/paths';
 	import Button from '$lib/components/Button.svelte';
 	import EmailConfirmationMessage from '$lib/components/EmailConfirmationMessage.svelte';
+	import ResendEmailButton from '$lib/components/ResendEmailButton.svelte';
 	import { completeAuthSuccess } from '$lib/auth/completeAuthSuccess';
 	import {
 		emailConfirmationRedirect,
@@ -12,6 +13,7 @@
 		resendEmailConfirmation,
 		setGuestPasswordSetupUser
 	} from '$lib/auth/emailConfirmation';
+	import { emailResendDeadline, startEmailResendCooldown } from '$lib/auth/emailResendCooldown';
 	import { getSupabase } from '$lib/supabase';
 	import { authStore } from '$lib/stores/auth';
 	import { t } from '$lib/copy';
@@ -342,6 +344,7 @@
 					await goto(resolve('/auth/confirm/[flow]', { flow: 'guest' }));
 					return;
 				}
+				startEmailResendCooldown('guest', address);
 				showEmailConfirmation(address, guestId);
 				return;
 			}
@@ -357,6 +360,7 @@
 				return;
 			}
 			if (!data.session) {
+				startEmailResendCooldown('signup', address);
 				showEmailConfirmation(address);
 				return;
 			}
@@ -369,19 +373,15 @@
 	}
 
 	async function handleConfirmationResend() {
-		if (loading) return;
+		const flow = confirmationGuestId ? 'guest' : 'signup';
+		if (loading || emailResendDeadline(flow, email) > Date.now()) return;
 		error = null;
 		successMessage = null;
 		const requestId = beginAuthRequest();
 		try {
 			const supabase = getSupabase();
 			const result = supabase
-				? await resendEmailConfirmation(
-						supabase,
-						confirmationGuestId ? 'guest' : 'signup',
-						email,
-						confirmationGuestId ?? undefined
-					)
+				? await resendEmailConfirmation(supabase, flow, email, confirmationGuestId ?? undefined)
 				: 'failed';
 			if (!isCurrentAuthRequest(requestId)) return;
 			if (result === 'sent') successMessage = t('shared.emailConfirmation.resent');
@@ -514,17 +514,12 @@
 			{#if tab === 'confirm'}
 				<div class="auth-modal__form">
 					<EmailConfirmationMessage {email} />
-					<Button
-						variant="primary"
-						pill
-						type="button"
-						disabled={loading}
+					<ResendEmailButton
+						flow={confirmationGuestId ? 'guest' : 'signup'}
+						{email}
+						busy={loading}
 						onclick={handleConfirmationResend}
-					>
-						{loading
-							? t('shared.authModal.sendingResetLink')
-							: t('shared.emailConfirmation.resend')}
-					</Button>
+					/>
 					<Button
 						variant="secondary"
 						pill
