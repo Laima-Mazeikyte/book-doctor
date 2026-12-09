@@ -46,7 +46,7 @@ For **local Supabase CLI** stacks, `supabase/config.toml` already lists common d
 
 ### Email confirmation codes
 
-Keep **Confirm email** enabled. In the hosted Supabase project's **Authentication → Email Templates**, use `{{ .Token }}` in **Confirm sign up** and **Change email address** to send six-digit codes. Readers enter the code in Unread, and guests continue to password setup in the same tab. The local Supabase CLI stack uses code templates and captures messages in the local email inbox.
+Keep **Confirm email** enabled. In the hosted Supabase project's **Authentication → Email Templates**, use `{{ .Token }}` in **Confirm sign up** and **Change email address** to send six-digit codes. Readers enter the code in Unread, and guests continue to password setup in the same dialog. The local Supabase CLI stack uses code templates and captures messages in the local email inbox.
 
 ## 3. Supabase backend
 
