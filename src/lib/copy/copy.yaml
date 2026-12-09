@@ -13,6 +13,7 @@ en:
     uncertainPassword: 'We could not confirm whether your password changed. Try signing in before submitting again.'
   errors:
     notFoundLabel: '404 / Page not found'
+    serviceUnavailableLabel: '503 / Service unavailable'
     unavailableTitle: 'Couldn’t open this page.'
     status: 'Error {{status}}'
     backHome: 'Back to home'
@@ -180,6 +181,7 @@ en:
       ratingLow: 'Lowest rating'
 
   recommendations:
+    backToRecommendations: 'Back to recommendations'
     submission:
       starting: 'Starting recommendations…'
       open: 'Open shortlist'
@@ -860,7 +862,7 @@ en:
       close: 'Close'
       email: 'Email'
       password: 'Password'
-      passwordRulesSignUp: 'At least 6 characters.'
+      passwordRulesSignUp: 'At least {{minimum}} characters.'
       showPassword: 'Show password'
       hidePassword: 'Hide password'
       emailPlaceholder: 'you@example.com'
@@ -869,13 +871,26 @@ en:
       errorUnableToConnect: 'Unable to connect. Please try again.'
       errorInvalidCredentials: 'Invalid login credentials'
       errorSignUpFailed: 'Sign up failed'
+    emailConfirmation:
+      title: 'Check your email'
+      inbox: 'Enter the 6-digit code we sent to {{email}}.'
+      codeLabel: 'Confirmation code'
+      verify: 'Confirm email'
+      invalidCode: 'This code is invalid or has expired.'
+      verifyFailed: 'We couldn’t confirm your email. Try again.'
+      resend: 'Resend email'
+      changeEmail: 'Use a different email'
+      resent: 'Check your inbox for a new confirmation code.'
+      resendFailed: 'We couldn’t resend the email. Try again.'
+      choosePassword: 'Choose a password'
+      savePassword: 'Save password'
+      passwordFailed: 'We couldn’t save your password. Please try again.'
     resetPasswordPage:
       loading: 'Loading…'
       title: 'Choose a new password'
       metaDescription: 'Choose a new password for your Unread account. Complete your reset securely using the recovery link from your email.'
       newPassword: 'New password'
       confirmPassword: 'Confirm password'
-      passwordHint: 'At least 6 characters.'
       submit: 'Update password'
       submitting: 'Updating…'
       invalidOrExpired: 'This reset link is invalid or has expired. Request a new one from the log in screen.'

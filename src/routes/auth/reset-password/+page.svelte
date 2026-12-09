@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { MIN_NEW_PASSWORD_LENGTH } from '$lib/auth/passwordPolicy';
 	import Button from '$lib/components/Button.svelte';
 	import { t } from '$lib/copy';
 	import { getSupabase } from '$lib/supabase';
@@ -41,7 +42,7 @@
 		e.preventDefault();
 		if (loading) return;
 		error = null;
-		if (password.length < 6) {
+		if (password.length < MIN_NEW_PASSWORD_LENGTH) {
 			error = t('shared.resetPasswordPage.errorWeak');
 			return;
 		}
@@ -90,7 +91,7 @@
 						{t('shared.resetPasswordPage.newPassword')}
 					</label>
 					<p id="reset-password-hint" class="reset-password__hint">
-						{t('shared.resetPasswordPage.passwordHint')}
+						{t('shared.authModal.passwordRulesSignUp', { minimum: MIN_NEW_PASSWORD_LENGTH })}
 					</p>
 					<div class="reset-password__password-wrap">
 						<input
@@ -99,7 +100,7 @@
 							class="reset-password__input reset-password__input--with-toggle"
 							bind:value={password}
 							required
-							minlength="6"
+							minlength={MIN_NEW_PASSWORD_LENGTH}
 							autocomplete="new-password"
 							aria-describedby="reset-password-hint"
 							disabled={loading}
@@ -133,7 +134,7 @@
 							class="reset-password__input reset-password__input--with-toggle"
 							bind:value={confirmPassword}
 							required
-							minlength="6"
+							minlength={MIN_NEW_PASSWORD_LENGTH}
 							autocomplete="new-password"
 							disabled={loading}
 						/>

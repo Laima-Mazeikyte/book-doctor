@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { base } from '$app/paths';
 import { PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY } from '$env/static/public';
 
 /**
@@ -26,6 +27,16 @@ export function getSupabase(): SupabaseClient | null {
 		return null;
 	}
 	// Library loading owns retries; avoid adding SDK backoff to the same reads.
-	_client = createClient(url, key, { db: { retry: false } });
+	_client = createClient(url, key, {
+		db: { retry: false },
+		auth: {
+			detectSessionInUrl(url, params) {
+				return (
+					url.pathname.replace(/\/$/, '') === `${base}/auth/reset-password` &&
+					(params.type === 'recovery' || !!params.error_description)
+				);
+			}
+		}
+	});
 	return _client;
 }

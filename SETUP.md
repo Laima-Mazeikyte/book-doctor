@@ -44,6 +44,10 @@ Recovery links target **`/auth/reset-password`** on your site. For a **hosted** 
 
 For **local Supabase CLI** stacks, `supabase/config.toml` already lists common dev URLs (including `http://127.0.0.1:5173/auth/reset-password` for the default Vite port).
 
+### Email confirmation codes
+
+Keep **Confirm email** enabled. In the hosted Supabase project's **Authentication → Email Templates**, use `{{ .Token }}` in **Confirm sign up** and **Change email address** to send six-digit codes. Readers enter their email and password together, then enter the code in the same dialog. Unread saves a guest’s password after Supabase verifies their email. The local Supabase CLI stack uses code templates and captures messages in the local email inbox.
+
 ## 3. Supabase backend
 
 You need a database and Supabase Auth that match this project’s schema (migrations live in `supabase/migrations/`). Two common approaches:

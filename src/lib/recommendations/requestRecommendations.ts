@@ -9,7 +9,7 @@ import { isUserLibraryIdsReady, userLibraryHydrationStore } from '$lib/stores/us
 
 type SubmissionState = {
 	status: 'idle' | 'submitting' | 'error';
-	error: 'start' | 'open' | 'uncertain' | null;
+	error: 'start' | 'open' | 'unavailable' | 'uncertain' | null;
 };
 
 /** One submission per mounted view. A confirmed request survives a failed navigation. */
@@ -57,7 +57,7 @@ export function createRecommendationSubmission() {
 					}
 					const supabase = getSupabase();
 					if (!supabase) throw new Error('Recommendations are unavailable.');
-					const { data, error } = await withTimeout((signal) =>
+					const { data, error, status } = await withTimeout((signal) =>
 						supabase
 							.from('recommendation_requests')
 							.insert({ user_id: userId, output_format: 'flavors_v1' })
@@ -66,6 +66,10 @@ export function createRecommendationSubmission() {
 							.single()
 					);
 					if (!isCurrent()) return;
+					if (status === 503) {
+						state.set({ status: 'error', error: 'unavailable' });
+						return;
+					}
 					if (error || !data?.public_id) throw error ?? new Error('No request ID returned.');
 					requestId = String(data.public_id);
 				}

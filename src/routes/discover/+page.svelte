@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { withTimeout, RequestTimeoutError } from '$lib/requests/timeout';
 	import LibraryLoadNotice from '$lib/components/LibraryLoadNotice.svelte';
+	import RecommendationUnavailable from '$lib/components/RecommendationUnavailable.svelte';
 	import { isUserLibraryIdsReady, userLibraryHydrationStore } from '$lib/stores/userLibrary';
 	import { browser } from '$app/environment';
 	import { goto, pushState, replaceState } from '$app/navigation';
@@ -33,6 +34,7 @@
 	} from '$lib/recommendations/authorRelationships';
 	import {
 		fetchRecommendations,
+		RecommendationsHttpError,
 		type FetchRecommendationsResult
 	} from '$lib/recommendations/fetchRecommendations';
 	import {
@@ -78,6 +80,7 @@
 		| 'failed'
 		| 'legacy'
 		| 'unavailable'
+		| 'service-unavailable'
 		| 'error';
 
 	const MIN_RATINGS = 10;
@@ -102,6 +105,7 @@
 	let formError = $state('');
 	let submitting = $state(false);
 	let submissionUncertain = $state(false);
+	let submissionUnavailable = $state(false);
 	let pollController: AbortController | null = null;
 	let formVersion = $state(0);
 	let gridColumns = $state(estimateGridColumns());
@@ -388,8 +392,17 @@
 	async function fetchRunBooks(id: string, userId: string, generation: number) {
 		const token = get(authStore).session?.access_token ?? null;
 		if (!token) throw new Error('Sign in to load this recommendation run.');
-		const payload = await fetchRecommendations(token, id, { includeRated: true });
+		const payload = await fetchRecommendations(token, id, { includeRated: true }).catch(
+			(cause: unknown) => {
+				if (cause instanceof RecommendationsHttpError && cause.status === 503) return null;
+				throw cause;
+			}
+		);
 		if (!isCurrent(generation, id, userId)) return;
+		if (!payload) {
+			viewState = 'service-unavailable';
+			return;
+		}
 		result = payload;
 		viewState = payload.books.length ? 'ready' : 'empty';
 		void refreshRecommendationsCountFromApi(token);
@@ -404,7 +417,7 @@
 			return;
 		}
 		const controller = (pollController ??= new AbortController());
-		const { data, error } = await withTimeout(
+		const { data, error, status } = await withTimeout(
 			(signal) =>
 				supabase
 					.from('recommendation_requests')
@@ -414,9 +427,14 @@
 					.abortSignal(signal)
 					.maybeSingle(),
 			{ signal: controller.signal, timeoutMs: Math.min(15_000, remaining) }
-		).catch((error: unknown) => ({ data: null, error }));
+		).catch((error: unknown) => ({ data: null, error, status: 0 }));
 		if (controller.signal.aborted) return;
 		if (!isCurrent(generation, id, userId)) return;
+		if (status === 503) {
+			clearPoll();
+			viewState = 'service-unavailable';
+			return;
+		}
 		if (error) {
 			message = 'Could not check this request. We will try again.';
 			if (Date.now() - waitStartedAt < PAUSE_AFTER_MS) {
@@ -527,6 +545,7 @@
 	async function submit() {
 		if (submissionUncertain || submitting || requestIsRunning || !draftReady || !canSubmit) return;
 		formError = '';
+		submissionUnavailable = false;
 		let filters;
 		try {
 			filters = buildRecommendationFilters(draft);
@@ -544,7 +563,7 @@
 		try {
 			await librarySaves.flush();
 			if (get(authStore).user?.id !== userId || generation !== loadGeneration) return;
-			const { data, error } = await withTimeout((signal) =>
+			const { data, error, status } = await withTimeout((signal) =>
 				supabase
 					.from('recommendation_requests')
 					.insert({ user_id: userId, filters })
@@ -553,6 +572,10 @@
 					.single()
 			);
 			if (get(authStore).user?.id !== userId || generation !== loadGeneration) return;
+			if (status === 503) {
+				submissionUnavailable = true;
+				return;
+			}
 			if (error || !data?.public_id) throw error ?? new Error('No request ID was returned.');
 			createdId = data.public_id;
 		} catch (error) {
@@ -631,6 +654,7 @@
 		message = '';
 		formError = '';
 		submissionUncertain = false;
+		submissionUnavailable = false;
 		startingBookLoadError = '';
 		draftReady = !id || !userId || !(/^\d+$/.test(id) || isPublicRequestId(id));
 		startingBookBlocked = false;
@@ -733,6 +757,9 @@
 			</div>
 		{/if}
 		{#if submissionUncertain && !editorOpen}<p role="alert">{t('requests.uncertainSearch')}</p>{/if}
+		{#if submissionUnavailable && !editorOpen && viewState !== 'service-unavailable'}
+			<RecommendationUnavailable />
+		{/if}
 		{#if viewState === 'idle'}
 			<div class="filtered-page__empty">
 				<p>Start with a book, or choose your preferences.</p>
@@ -755,6 +782,10 @@
 			</p>
 			{#if requestId}<p>Request #{requestId}</p>{/if}
 			<Button variant="secondary" onclick={checkAgain}>Check status</Button>
+		{:else if viewState === 'service-unavailable'}
+			<RecommendationUnavailable>
+				<Button variant="secondary" onclick={checkAgain}>Check status</Button>
+			</RecommendationUnavailable>
 		{:else if viewState === 'failed' || viewState === 'error' || viewState === 'unavailable' || viewState === 'legacy'}
 			<p role="alert">
 				{message ||
@@ -953,6 +984,8 @@
 								>View recent searches</Button
 							>
 						</p>
+					{:else if submissionUnavailable}
+						<RecommendationUnavailable />
 					{:else if formError}<p class="filtered-page__form-error" role="alert">{formError}</p>{/if}
 					{#if requestIsRunning}<p role="status">
 							Your current search is running. You can prepare changes for your next search.

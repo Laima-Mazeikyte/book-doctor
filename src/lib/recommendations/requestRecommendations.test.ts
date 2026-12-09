@@ -99,6 +99,18 @@ describe('recommendation submission', () => {
 		expect(goto).not.toHaveBeenCalled();
 	});
 
+	it('reports a 503 from request creation as a service outage', async () => {
+		single.mockResolvedValueOnce({
+			status: 503,
+			data: null,
+			error: { message: 'Service unavailable' }
+		});
+		await submission.submit();
+		expect(get(submission)).toEqual({ status: 'error', error: 'unavailable' });
+		expect(insert).toHaveBeenCalledTimes(1);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
 	it('reopens the confirmed request after navigation failure without inserting or flushing again', async () => {
 		vi.mocked(goto).mockRejectedValueOnce(new Error('Route unavailable'));
 		await submission.submit();

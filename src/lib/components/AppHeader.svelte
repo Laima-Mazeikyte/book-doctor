@@ -3,11 +3,17 @@
 	import { get } from 'svelte/store';
 	import { getSupabase } from '$lib/supabase';
 	import {
+		guestPasswordSetupUser,
+		isVerifiedEmailUser,
+		restoreGuestPasswordSetupUser
+	} from '$lib/auth/emailConfirmation';
+	import {
 		authRestorePending,
 		authReady,
 		authStore,
 		isAnonymousOrSignedOut,
-		signedInEmail
+		signedInEmail,
+		waitForAuthReady
 	} from '$lib/stores/auth';
 	import { authModalRequestStore } from '$lib/stores/authModalRequest';
 	import { mobileMenuOpen } from '$lib/stores/mobileMenu';
@@ -44,7 +50,7 @@
 	let signingOut = $state(false);
 	let signOutFailed = $state(false);
 	let goodreadsSyncOpen = $state(false);
-	let authModalInitialTab = $state<'signin' | 'signup'>('signin');
+	let authModalInitialTab = $state<'signin' | 'signup' | 'password'>('signin');
 	let accountDropdownOpen = $state(false);
 	let accountTriggerEl = $state<HTMLButtonElement | null>(null);
 	let accountPanelEl = $state<HTMLDivElement | null>(null);
@@ -53,6 +59,9 @@
 	let goodreadsRestoreFocusTarget = $state<HTMLElement | null>(null);
 
 	let showAuthActions = $derived($authReady && $isAnonymousOrSignedOut);
+	let canChoosePassword = $derived(
+		isVerifiedEmailUser($authStore.user) && $authStore.user.id === $guestPasswordSetupUser
+	);
 	let email = $derived($signedInEmail);
 	let pathname = $derived($page.url.pathname);
 	/** Signed-in (non-anonymous) users always see primary nav; anonymous users only when they already have recommendations. */
@@ -68,7 +77,10 @@
 	let showRecommendationsNav = $derived(
 		Boolean($authStore.user?.app_metadata?.has_recommendations) || $recommendationsCountStore > 0
 	);
-	function openAuthModal(tab: 'signin' | 'signup' = 'signin', opener?: HTMLElement | null) {
+	function openAuthModal(
+		tab: 'signin' | 'signup' | 'password' = 'signin',
+		opener?: HTMLElement | null
+	) {
 		authModalInitialTab = tab;
 		const fromMobileMenu = get(mobileMenuOpen);
 		authModalRestoreFocusTarget = fromMobileMenu
@@ -156,6 +168,14 @@
 	}
 
 	onMount(() => {
+		let active = true;
+		restoreGuestPasswordSetupUser();
+		if (get(guestPasswordSetupUser)) {
+			void waitForAuthReady().then(() => {
+				if (active && canChoosePassword && !authModalOpen) openAuthModal('password');
+			});
+		}
+
 		const unsubAuthModalRequest = authModalRequestStore.subscribe((req) => {
 			if (!req) return;
 			openAuthModal(req.tab);
@@ -171,6 +191,7 @@
 		document.addEventListener('click', handleClickOutsideAccount);
 		document.addEventListener('keydown', handleKeydown);
 		return () => {
+			active = false;
 			unsubAuthModalRequest();
 			mq.removeEventListener('change', closeMenuIfDesktop);
 			document.removeEventListener('click', handleClickOutsideAccount);
@@ -266,6 +287,16 @@
 					>
 						{#if email}
 							<div class="app-header__account-email" role="presentation">{email}</div>
+							{#if canChoosePassword}
+								<button
+									type="button"
+									role="menuitem"
+									class="app-header__account-item"
+									onclick={() => openAuthModal('password', accountTriggerEl)}
+								>
+									{t('shared.emailConfirmation.choosePassword')}
+								</button>
+							{/if}
 							<button
 								type="button"
 								role="menuitem"
@@ -378,6 +409,15 @@
 						</button>
 					{:else if email}
 						<div class="app-header__account-email" role="presentation">{email}</div>
+						{#if canChoosePassword}
+							<button
+								type="button"
+								class="app-header__account-item"
+								onclick={() => openAuthModal('password')}
+							>
+								{t('shared.emailConfirmation.choosePassword')}
+							</button>
+						{/if}
 						<button type="button" class="app-header__account-item" onclick={openGoodreadsSync}>
 							{t('shared.header.syncGoodreads')}
 						</button>

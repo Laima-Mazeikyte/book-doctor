@@ -180,7 +180,7 @@ it('requires ownership for public-ID resolution', async () => {
 it('reports failed alias reads instead of exposing the internal ID', async () => {
 	aliasFailure = true;
 	await expect(getRun(event('/api/recommendations?request_id=42'))).rejects.toMatchObject({
-		status: 500
+		status: 503
 	});
 });
 

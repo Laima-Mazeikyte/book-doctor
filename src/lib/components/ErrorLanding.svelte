@@ -1,10 +1,17 @@
 <script lang="ts">
 	import LandingHero from './LandingHero.svelte';
 	import Button from './Button.svelte';
+	import ErrorQuote from './ErrorQuote.svelte';
 	import { t } from '$lib/copy';
 
-	let { status, quote }: { status: number; quote: string } = $props();
-	const notFound = $derived(status === 404);
+	let { status, quote }: { status: number; quote?: string } = $props();
+	const eyebrow = $derived(
+		status === 404
+			? t('errors.notFoundLabel')
+			: status === 503
+				? t('errors.serviceUnavailableLabel')
+				: t('errors.status', { status })
+	);
 </script>
 
 <svelte:head>
@@ -13,16 +20,14 @@
 </svelte:head>
 
 {#snippet quoteTitle()}
-	{#each quote.split('*') as part, index (index)}
-		{#if index % 2}<em>{part}</em>{:else}{part}{/if}
-	{/each}
+	{#if quote}<ErrorQuote {quote} />{/if}
 {/snippet}
 
 <LandingHero
-	title={notFound ? quote : t('errors.unavailableTitle')}
-	titleContent={notFound ? quoteTitle : undefined}
-	wide={notFound}
-	eyebrow={notFound ? t('errors.notFoundLabel') : t('errors.status', { status })}
+	title={quote ?? t('errors.unavailableTitle')}
+	titleContent={quote ? quoteTitle : undefined}
+	wide={!!quote}
+	{eyebrow}
 >
 	<Button href="/" variant="primary" pill>{t('errors.backHome')}</Button>
 </LandingHero>

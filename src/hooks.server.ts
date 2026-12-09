@@ -1,5 +1,7 @@
 import type { Handle } from '@sveltejs/kit';
 import { t } from '$lib/copy';
+import { createErrorQuoteSeed } from '$lib/copy/errorQuotes';
+import { unavailableQuote } from '$lib/copy/unavailableQuotes';
 import { MAINTENANCE_ON, MAINTENANCE_UNTIL, isAllowedDuringMaintenance } from '$lib/maintenance';
 
 /** Seconds until we expect to be back, for the Retry-After header. Falls back to 1h. */
@@ -12,12 +14,18 @@ function retryAfterSeconds(): number {
 
 /**
  * Self-contained 503 page for routes disabled during maintenance (deep links, crawlers, APIs).
- * The allowed pages (`/`, `/faq`) render the normal app; this is the fallback for everything else.
+ * The allowed pages render the normal app.
  * It embeds its own countdown so it doesn't depend on the app bundle.
  */
-function maintenancePage(): string {
+function maintenancePage(pathname: string): string {
 	const heading = t('maintenance.heading');
-	const body = t('maintenance.body');
+	const quote = unavailableQuote(createErrorQuoteSeed(), pathname)
+		.split('*')
+		.map((part, index) => {
+			const text = part.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+			return index % 2 ? `<em>${text}</em>` : text;
+		})
+		.join('');
 	const backSoon = t('maintenance.backSoon');
 	const etaLabel = t('maintenance.backOnlineLabel');
 	const noEta = t('maintenance.noEta');
@@ -30,20 +38,22 @@ function maintenancePage(): string {
 <title>${heading} — ${t('shared.header.siteName')}</title>
 <style>
   :root { color-scheme: light dark; }
-  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  body { box-sizing: border-box; margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
     font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; text-align: center;
     padding: 2rem; background: #fbfaf7; color: #1c1b19; }
   main { max-width: 34rem; }
-  h1 { font-size: 1.75rem; margin: 0 0 0.75rem; }
+  h1 { font-size: clamp(1.75rem, 5vw, 2.5rem); margin: 0 0 1.5rem; }
   p { font-size: 1.05rem; line-height: 1.5; opacity: 0.85; margin: 0 0 1.5rem; }
-  .eta { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.6; margin: 0 0 0.5rem; }
+  .eyebrow, .eta { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.6; }
+  .eyebrow { margin: 0 0 0.75rem; }
+  .eta { margin: 0 0 0.5rem; }
   .clock { font-variant-numeric: tabular-nums; font-size: 2.25rem; font-weight: 600; margin: 0; }
 </style>
 </head>
 <body>
 <main>
-  <h1>${heading}</h1>
-  <p>${body}</p>
+  <p class="eyebrow">503 / ${heading}</p>
+  <h1>${quote}</h1>
   <p class="eta" id="eta-label" hidden>${etaLabel}</p>
   <p class="clock" id="clock"></p>
 </main>
@@ -73,7 +83,7 @@ function maintenancePage(): string {
 
 export const handle: Handle = async ({ event, resolve }) => {
 	if (MAINTENANCE_ON && !isAllowedDuringMaintenance(event.url.pathname)) {
-		return new Response(maintenancePage(), {
+		return new Response(maintenancePage(event.url.pathname), {
 			status: 503,
 			headers: {
 				'content-type': 'text/html; charset=utf-8',

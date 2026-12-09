@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { RecommendationSubmission } from '$lib/recommendations/requestRecommendations';
+	import RecommendationUnavailable from './RecommendationUnavailable.svelte';
 	import { t } from '$lib/copy';
 	let {
 		submission,
@@ -15,7 +16,9 @@
 {#if $submission.status === 'submitting'}
 	<span class="submission-status" role="status">{t('recommendations.submission.starting')}</span>
 {/if}
-{#if $submission.error}
+{#if $submission.error === 'unavailable'}
+	<RecommendationUnavailable />
+{:else if $submission.error}
 	<div
 		class="submission-error typ-body"
 		role={$submission.status === 'submitting' ? 'status' : 'alert'}

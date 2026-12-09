@@ -3,17 +3,30 @@
 	import { runAuthMutation } from '$lib/auth/mutations';
 	import { tick } from 'svelte';
 	import { fade } from 'svelte/transition';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import Button from '$lib/components/Button.svelte';
+	import EmailConfirmationForm from '$lib/components/EmailConfirmationForm.svelte';
+	import ResendEmailButton from '$lib/components/ResendEmailButton.svelte';
 	import { completeAuthSuccess } from '$lib/auth/completeAuthSuccess';
+	import {
+		guestPasswordSetupUser,
+		isVerifiedEmailUser,
+		resendEmailConfirmation,
+		setGuestPasswordSetupUser,
+		verifyEmailConfirmation
+	} from '$lib/auth/emailConfirmation';
+	import { emailResendDeadline, startEmailResendCooldown } from '$lib/auth/emailResendCooldown';
+	import { MIN_NEW_PASSWORD_LENGTH } from '$lib/auth/passwordPolicy';
 	import { getSupabase } from '$lib/supabase';
+	import { authStore } from '$lib/stores/auth';
 	import { t } from '$lib/copy';
 	import { Eye, EyeOff } from 'lucide-svelte';
 
 	interface Props {
 		open: boolean;
 		onClose: () => void;
-		/** Initial tab when opening: 'signin' | 'signup' */
-		initialTab?: 'signin' | 'signup';
+		initialTab?: 'signin' | 'signup' | 'password';
 		/** Clears in-memory draft when the route changes (typically pathname). */
 		draftResetKey?: string;
 		/** Element to restore focus to when the modal closes (e.g. header auth opener). */
@@ -28,13 +41,19 @@
 		restoreFocusTarget = null
 	}: Props = $props();
 
-	let tab = $state<'signin' | 'signup' | 'forgot'>('signin');
+	let tab = $state<'signin' | 'signup' | 'forgot' | 'confirm' | 'password' | 'recovery'>('signin');
 	let email = $state('');
 	let signInPassword = $state('');
 	let signUpPassword = $state('');
+	let guestPasswordConfirmation = $state('');
+	let recoveryEmail = $state('');
+	let confirmationGuestId = $state<string | null>(null);
+	let confirmationCode = $state('');
+	const guestSignup = $derived($authStore.user?.is_anonymous === true);
 	let revealSignInPassword = $state(false);
 	let revealSignUpPassword = $state(false);
 	let loading = $state(false);
+	let verifying = $state(false);
 	let error = $state<string | null>(null);
 	let successMessage = $state<string | null>(null);
 	let panelEl = $state<HTMLDivElement | null>(null);
@@ -44,6 +63,12 @@
 
 	const panelId = 'auth-modal-panel';
 	const titleId = 'auth-modal-title';
+	const stepTitles: Partial<Record<typeof tab, string>> = {
+		confirm: 'shared.emailConfirmation.title',
+		password: 'shared.emailConfirmation.choosePassword',
+		recovery: 'shared.authModal.resetPasswordTitle'
+	};
+	const stepTitle = $derived(stepTitles[tab]);
 
 	function isFocusableVisible(el: HTMLElement): boolean {
 		if (el.hasAttribute('disabled')) return false;
@@ -89,6 +114,19 @@
 		email = '';
 		signInPassword = '';
 		signUpPassword = '';
+		guestPasswordConfirmation = '';
+		recoveryEmail = '';
+		confirmationGuestId = null;
+		confirmationCode = '';
+	}
+
+	function showEmailConfirmation(address: string, guestId: string | null = null, password = '') {
+		clearDraft();
+		clearTransientState();
+		email = address;
+		confirmationGuestId = guestId;
+		signUpPassword = password;
+		tab = 'confirm';
 	}
 
 	function clearTransientState() {
@@ -98,17 +136,30 @@
 		revealSignUpPassword = false;
 	}
 
-	async function closeAfterAuthSuccess() {
-		await completeAuthSuccess();
+	function finishAuthModal() {
 		clearDraft();
 		clearTransientState();
 		onClose();
 		restorePreviousFocus();
 	}
 
+	async function closeAfterAuthSuccess() {
+		await completeAuthSuccess();
+		finishAuthModal();
+	}
+
 	/** Dismiss modal but keep in-memory draft for reopen on the same route. */
 	function closeModal() {
 		if (loading) return;
+		if (
+			tab === 'password' ||
+			tab === 'recovery' ||
+			(tab === 'signup' && guestSignup) ||
+			(tab === 'confirm' && confirmationGuestId)
+		) {
+			finishAuthModal();
+			return;
+		}
 		clearTransientState();
 		onClose();
 		restorePreviousFocus();
@@ -180,13 +231,14 @@
 
 	$effect(() => {
 		const activeTab = tab;
-		if (!open || !panelEl) return;
+		if (!open || !panelEl || (activeTab === 'password' && loading)) return;
 		tick().then(() => {
 			if (!open || !panelEl || tab !== activeTab) return;
+			let selector = 'input[type="email"]';
+			if (activeTab === 'password') selector = '#auth-guest-password';
+			if (activeTab === 'confirm' || activeTab === 'recovery') selector = `#${titleId}`;
 			const target =
-				panelEl.querySelector<HTMLInputElement>('input[type="email"]') ??
-				getFocusableElements(panelEl)[0] ??
-				panelEl;
+				panelEl.querySelector<HTMLElement>(selector) ?? getFocusableElements(panelEl)[0] ?? panelEl;
 			target.focus({ preventScroll: true });
 		});
 	});
@@ -268,15 +320,20 @@
 		}
 
 		const requestId = beginAuthRequest();
+		const address = email.trim();
 		try {
 			const { error: err } = await runAuthMutation(supabase, () =>
 				supabase.auth.signInWithPassword({
-					email,
+					email: address,
 					password: signInPassword
 				})
 			);
 			if (!isCurrentAuthRequest(requestId)) return;
 			if (err) {
+				if (err.code === 'email_not_confirmed') {
+					showEmailConfirmation(address);
+					return;
+				}
 				error = err.message ?? t('shared.authModal.errorInvalidCredentials');
 				return;
 			}
@@ -299,6 +356,11 @@
 		if (loading) return;
 		error = null;
 		successMessage = null;
+		const password = signUpPassword;
+		if (password.length < MIN_NEW_PASSWORD_LENGTH) {
+			error = t('shared.resetPasswordPage.errorWeak');
+			return;
+		}
 		const supabase = getSupabase();
 		if (!supabase) {
 			error = t('shared.authModal.errorUnableToConnect');
@@ -306,42 +368,48 @@
 		}
 
 		const requestId = beginAuthRequest();
+		const address = email.trim();
 		try {
 			const {
-				data: { session: currentSession }
+				data: { session: currentSession },
+				error: sessionError
 			} = await withTimeout(() => supabase.auth.getSession());
 			if (!isCurrentAuthRequest(requestId)) return;
-			const isAnonymous = currentSession?.user?.is_anonymous === true;
-			const anonymousUserId = currentSession?.user?.id ?? null;
-
-			if (isAnonymous && anonymousUserId) {
-				const { error: updateErr } = await runAuthMutation(supabase, () =>
-					supabase.auth.updateUser({
-						email,
-						password: signUpPassword
-					})
-				);
-				if (!isCurrentAuthRequest(requestId)) return;
-				// Native anonymous→permanent conversion keeps the same user_id, so the account already
-				// owns all its data — no migration needed. On failure (e.g. the email is already
-				// registered) surface the error instead of forking to a new account + service-role copy.
-				if (updateErr) {
-					error = updateErr.message ?? t('shared.authModal.errorSignUpFailed');
-					return;
-				}
-				await closeAfterAuthSuccess();
+			if (sessionError || (guestSignup && !currentSession?.user.is_anonymous)) {
+				error = t('shared.authModal.errorUnableToConnect');
 				return;
 			}
 
-			const { error: err } = await runAuthMutation(supabase, () =>
-				supabase.auth.signUp({
-					email,
-					password: signUpPassword
-				})
+			if (currentSession?.user.is_anonymous) {
+				const { data, error: updateErr } = await runAuthMutation(supabase, () =>
+					supabase.auth.updateUser({ email: address })
+				);
+				if (!isCurrentAuthRequest(requestId)) return;
+				if (updateErr) {
+					error = t('shared.authModal.errorSignUpFailed');
+					return;
+				}
+				const guestId = currentSession.user.id;
+				if (data.user?.id === guestId && isVerifiedEmailUser(data.user)) {
+					await completeGuestSignup(guestId, password, requestId);
+					return;
+				}
+				startEmailResendCooldown('guest', address);
+				showEmailConfirmation(address, guestId, password);
+				return;
+			}
+
+			const { data, error: err } = await runAuthMutation(supabase, () =>
+				supabase.auth.signUp({ email: address, password })
 			);
 			if (!isCurrentAuthRequest(requestId)) return;
 			if (err) {
-				error = err.message ?? t('shared.authModal.errorSignUpFailed');
+				error = t('shared.authModal.errorSignUpFailed');
+				return;
+			}
+			if (!data.session) {
+				startEmailResendCooldown('signup', address);
+				showEmailConfirmation(address);
 				return;
 			}
 			await closeAfterAuthSuccess();
@@ -356,6 +424,170 @@
 		} finally {
 			finishAuthRequest(requestId);
 		}
+	}
+
+	async function completeGuestSignup(guestId: string, password: string, requestId: number) {
+		setGuestPasswordSetupUser(guestId);
+		signUpPassword = '';
+		if (password.length < MIN_NEW_PASSWORD_LENGTH) {
+			clearDraft();
+			tab = 'password';
+			return;
+		}
+		await saveGuestPassword(password, requestId);
+	}
+
+	async function handleConfirmationVerify(code: string) {
+		if (loading) return;
+		error = null;
+		successMessage = null;
+		const requestId = beginAuthRequest();
+		const guestId = confirmationGuestId;
+		verifying = true;
+		try {
+			const supabase = getSupabase();
+			const result = supabase
+				? await verifyEmailConfirmation(supabase, email, code, guestId)
+				: 'failed';
+			if (!isCurrentAuthRequest(requestId)) return;
+			if (result === 'verified') {
+				if (guestId) {
+					await completeGuestSignup(guestId, signUpPassword, requestId);
+				} else {
+					await closeAfterAuthSuccess();
+					await goto(resolve('/rate'));
+				}
+			} else if (result === 'invalid') {
+				error = t('shared.emailConfirmation.invalidCode');
+			} else {
+				error = t('shared.emailConfirmation.verifyFailed');
+			}
+		} finally {
+			verifying = false;
+			finishAuthRequest(requestId);
+		}
+	}
+
+	async function handleGuestPasswordSubmit(event: SubmitEvent) {
+		event.preventDefault();
+		if (loading) return;
+		error = null;
+		const password = signUpPassword;
+		if (password !== guestPasswordConfirmation) {
+			error = t('shared.resetPasswordPage.errorMismatch');
+			return;
+		}
+		if (password.length < MIN_NEW_PASSWORD_LENGTH) {
+			error = t('shared.resetPasswordPage.errorWeak');
+			return;
+		}
+
+		const requestId = beginAuthRequest();
+		try {
+			await saveGuestPassword(password, requestId);
+		} finally {
+			finishAuthRequest(requestId);
+		}
+	}
+
+	async function saveGuestPassword(password: string, requestId: number) {
+		const setupUserId = $guestPasswordSetupUser;
+		try {
+			const client = getSupabase();
+			if (!client) throw new Error('Auth unavailable');
+			const {
+				data: { user },
+				error: userError
+			} = await withTimeout(() => client.auth.getUser());
+			if (!isCurrentAuthRequest(requestId)) return;
+			if (userError) throw userError;
+			if (
+				!isVerifiedEmailUser(user) ||
+				user.id !== setupUserId ||
+				setupUserId !== $guestPasswordSetupUser
+			) {
+				finishAuthModal();
+				return;
+			}
+
+			const { error: updateError } = await runAuthMutation(client, () =>
+				client.auth.updateUser({ password })
+			);
+			if (!isCurrentAuthRequest(requestId)) return;
+			if (updateError?.code === 'reauthentication_needed') {
+				clearDraft();
+				recoveryEmail = user.email;
+				error = t('shared.resetPasswordPage.errorUpdateFailed');
+				tab = 'recovery';
+				return;
+			}
+			if (updateError) throw updateError;
+
+			setGuestPasswordSetupUser(null);
+			await completeAuthSuccess().catch(() => {});
+			finishAuthModal();
+		} catch {
+			if (!isCurrentAuthRequest(requestId)) return;
+			if (tab !== 'password') {
+				clearDraft();
+				tab = 'password';
+			}
+			error = t('shared.emailConfirmation.passwordFailed');
+		}
+	}
+
+	async function handleGuestPasswordRecovery() {
+		if (loading) return;
+		error = null;
+		successMessage = null;
+		const requestId = beginAuthRequest();
+		try {
+			const client = getSupabase();
+			if (!client) throw new Error('Auth unavailable');
+			const redirectTo = new URL(resolve('/auth/reset-password'), window.location.origin).href;
+			const { error: resetError } = await runAuthMutation(client, () =>
+				client.auth.resetPasswordForEmail(recoveryEmail, { redirectTo })
+			);
+			if (!isCurrentAuthRequest(requestId)) return;
+			if (resetError) throw resetError;
+
+			setGuestPasswordSetupUser(null);
+			successMessage = t('shared.authModal.successResetEmailSent');
+		} catch {
+			if (isCurrentAuthRequest(requestId)) error = t('shared.authModal.errorResetEmailFailed');
+		} finally {
+			finishAuthRequest(requestId);
+		}
+	}
+
+	async function handleConfirmationResend() {
+		const flow = confirmationGuestId ? 'guest' : 'signup';
+		if (loading || emailResendDeadline(flow, email) > Date.now()) return;
+		error = null;
+		successMessage = null;
+		const requestId = beginAuthRequest();
+		try {
+			const supabase = getSupabase();
+			const sent =
+				supabase && (await resendEmailConfirmation(supabase, email, confirmationGuestId));
+			if (!isCurrentAuthRequest(requestId)) return;
+			if (sent) {
+				confirmationCode = '';
+				successMessage = t('shared.emailConfirmation.resent');
+			} else {
+				error = t('shared.emailConfirmation.resendFailed');
+			}
+		} finally {
+			finishAuthRequest(requestId);
+		}
+	}
+
+	function changeConfirmationEmail() {
+		const address = email;
+		clearDraft();
+		clearTransientState();
+		email = address;
+		tab = 'signup';
 	}
 </script>
 
@@ -379,10 +611,18 @@
 			tabindex="-1"
 			onclick={(e) => e.stopPropagation()}
 		>
-			<h2 id={titleId} class="auth-modal__sr-only">{t('shared.authModal.dialogAccessibleName')}</h2>
+			{#if !stepTitle}
+				<h2 id={titleId} class="auth-modal__sr-only">
+					{t('shared.authModal.dialogAccessibleName')}
+				</h2>
+			{/if}
 
 			<div class="auth-modal__header">
-				{#if tab === 'forgot'}
+				{#if stepTitle}
+					<h2 id={titleId} class="auth-modal__forgot-title" tabindex="-1">
+						{t(stepTitle)}
+					</h2>
+				{:else if tab === 'forgot'}
 					<div class="auth-modal__forgot-header">
 						<button
 							type="button"
@@ -461,7 +701,84 @@
 				<p class="auth-modal__success" role="status">{successMessage}</p>
 			{/if}
 
-			{#if tab === 'forgot'}
+			{#if tab === 'confirm'}
+				<div class="auth-modal__form">
+					<EmailConfirmationForm
+						{email}
+						bind:code={confirmationCode}
+						busy={loading}
+						invalid={error === t('shared.emailConfirmation.invalidCode')}
+						onverify={handleConfirmationVerify}
+					/>
+					<ResendEmailButton
+						flow={confirmationGuestId ? 'guest' : 'signup'}
+						{email}
+						busy={loading}
+						sending={loading && !verifying}
+						onclick={handleConfirmationResend}
+					/>
+					<Button
+						variant="secondary"
+						pill
+						type="button"
+						disabled={loading}
+						onclick={changeConfirmationEmail}
+					>
+						{t('shared.emailConfirmation.changeEmail')}
+					</Button>
+				</div>
+			{:else if tab === 'password'}
+				<form class="auth-modal__form" onsubmit={handleGuestPasswordSubmit}>
+					<div class="auth-modal__field">
+						<label class="auth-modal__label" for="auth-guest-password">
+							{t('shared.authModal.password')}
+						</label>
+						<p id="auth-guest-password-hint" class="auth-modal__hint">
+							{t('shared.authModal.passwordRulesSignUp', { minimum: MIN_NEW_PASSWORD_LENGTH })}
+						</p>
+						<input
+							id="auth-guest-password"
+							type="password"
+							class="auth-modal__input"
+							autocomplete="new-password"
+							minlength={MIN_NEW_PASSWORD_LENGTH}
+							required
+							aria-describedby="auth-guest-password-hint"
+							bind:value={signUpPassword}
+							disabled={loading}
+						/>
+					</div>
+					<div class="auth-modal__field">
+						<label class="auth-modal__label" for="auth-guest-password-confirmation">
+							{t('shared.resetPasswordPage.confirmPassword')}
+						</label>
+						<input
+							id="auth-guest-password-confirmation"
+							type="password"
+							class="auth-modal__input"
+							autocomplete="new-password"
+							minlength={MIN_NEW_PASSWORD_LENGTH}
+							required
+							bind:value={guestPasswordConfirmation}
+							disabled={loading}
+						/>
+					</div>
+					<Button type="submit" variant="primary" pill disabled={loading}>
+						{t(
+							loading
+								? 'shared.resetPasswordPage.submitting'
+								: 'shared.emailConfirmation.savePassword'
+						)}
+					</Button>
+				</form>
+			{:else if tab === 'recovery'}
+				<div class="auth-modal__form">
+					<p class="auth-modal__hint">{recoveryEmail}</p>
+					<Button variant="primary" pill disabled={loading} onclick={handleGuestPasswordRecovery}>
+						{t(loading ? 'shared.authModal.sendingResetLink' : 'shared.authModal.sendResetLink')}
+					</Button>
+				</div>
+			{:else if tab === 'forgot'}
 				<p class="auth-modal__forgot-lead">{t('shared.authModal.resetPasswordLead')}</p>
 				<form class="auth-modal__form" onsubmit={handleForgotPassword}>
 					<div class="auth-modal__field">
@@ -570,7 +887,7 @@
 							>{t('shared.authModal.password')}</label
 						>
 						<p id="auth-password-signup-hint" class="auth-modal__hint">
-							{t('shared.authModal.passwordRulesSignUp')}
+							{t('shared.authModal.passwordRulesSignUp', { minimum: MIN_NEW_PASSWORD_LENGTH })}
 						</p>
 						<div class="auth-modal__password-wrap">
 							<input
@@ -579,7 +896,7 @@
 								class="auth-modal__input auth-modal__input--with-toggle"
 								bind:value={signUpPassword}
 								required
-								minlength="6"
+								minlength={MIN_NEW_PASSWORD_LENGTH}
 								autocomplete="new-password"
 								aria-describedby="auth-password-signup-hint"
 								disabled={loading}
@@ -603,7 +920,7 @@
 						</div>
 					</div>
 					<Button type="submit" variant="primary" pill disabled={loading}>
-						{loading ? t('shared.authModal.creatingAccount') : t('shared.authModal.createAccount')}
+						{t(loading ? 'shared.authModal.creatingAccount' : 'shared.authModal.createAccount')}
 					</Button>
 				</form>
 			{/if}
@@ -631,6 +948,8 @@
 		box-shadow: var(--shadow-card);
 		width: 100%;
 		max-width: 26rem;
+		max-height: calc(100dvh - 2 * var(--space-6));
+		overflow-y: auto;
 		padding: var(--space-6) var(--space-8);
 		text-align: left;
 	}

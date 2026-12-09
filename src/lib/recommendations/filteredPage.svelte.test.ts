@@ -43,7 +43,10 @@ vi.mock('$lib/recommendations/startingBooks', () => ({
 	loadStartingBookBySlug: mocks.bookBySlug
 }));
 vi.mock('$lib/search', () => ({ searchBooks: mocks.search }));
-vi.mock('$lib/recommendations/fetchRecommendations', () => ({ fetchRecommendations: mocks.fetch }));
+vi.mock(import('$lib/recommendations/fetchRecommendations'), async (importOriginal) => ({
+	...(await importOriginal()),
+	fetchRecommendations: mocks.fetch
+}));
 vi.mock('$lib/recommendations/authorOptions', () => ({
 	loadAuthorOptions: vi.fn().mockResolvedValue([]),
 	searchAuthorOptions: vi.fn().mockReturnValue([])
@@ -242,6 +245,22 @@ it('clears relative changes when removing or replacing the source and keeps ordi
 	await screen.getByRole('button', { name: 'Find books', exact: true }).click();
 	await expect.poll(() => mocks.insert.mock.calls.length).toBe(1);
 	expect(mocks.insertBody).toEqual({ user_id: 'reader', filters: { seed_book_id: other } });
+	screen.unmount();
+});
+
+it('lets the reader check the same search after a 503', async () => {
+	pageState.url = new URL('http://localhost/discover?search=SavedAb1');
+	mocks.read.mockResolvedValueOnce({ status: 503, data: null, error: { message: 'Unavailable' } });
+	const screen = render(FilteredPage);
+	await expect
+		.element(screen.getByText('503 / Service unavailable', { exact: true }))
+		.toBeVisible();
+	await screen.getByRole('button', { name: 'Check status', exact: true }).click();
+	await expect
+		.element(screen.getByText('No unread books matched these choices.', { exact: false }))
+		.toBeVisible();
+	expect(mocks.read).toHaveBeenCalledTimes(2);
+	expect(mocks.insert).not.toHaveBeenCalled();
 	screen.unmount();
 });
 

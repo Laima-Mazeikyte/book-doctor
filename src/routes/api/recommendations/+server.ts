@@ -35,14 +35,19 @@ export const GET: RequestHandler = withRequestTimeout(async ({ url, request }, s
 	} | null = null;
 	let resultCount = MAX_RECOMMENDATION_RANK;
 	if (requestId && (isPublicRequestId(requestId) || /^\d+$/.test(requestId))) {
-		const { data: ownedRequest, error: lookupError } = await supabase
+		const {
+			data: ownedRequest,
+			error: lookupError,
+			status
+		} = await supabase
 			.from('recommendation_requests')
 			.select(
 				'id, public_id, request_type, status, result_count, filters, output_format, flavor_groups, error_code'
 			)
 			.eq(isPublicRequestId(requestId) ? 'public_id' : 'id', requestId)
 			.maybeSingle();
-		if (lookupError) throw error(500, 'Failed to load recommendation request');
+		if (lookupError)
+			throw error(status === 503 ? 503 : 500, 'Failed to load recommendation request');
 		if (!ownedRequest) throw error(404, 'Recommendation request unavailable');
 		if (ownedRequest) {
 			if (url.searchParams.get('metadata') === '1' && ownedRequest.output_format !== 'flavors_v1')
@@ -128,7 +133,11 @@ export const GET: RequestHandler = withRequestTimeout(async ({ url, request }, s
 		});
 	}
 
-	const { data: items, error: itemsError } = await supabase
+	const {
+		data: items,
+		error: itemsError,
+		status
+	} = await supabase
 		.from('recommendation_items')
 		.select(
 			'book_id, rank, dimension_matches, liked_book_precedent_ids, author_relationship_evidence'
@@ -139,7 +148,7 @@ export const GET: RequestHandler = withRequestTimeout(async ({ url, request }, s
 
 	if (itemsError) {
 		console.error(itemsError);
-		throw error(500, 'Failed to load recommendation items');
+		throw error(status === 503 ? 503 : 500, 'Failed to load recommendation items');
 	}
 
 	if (!items?.length) {

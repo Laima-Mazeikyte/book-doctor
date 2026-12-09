@@ -162,7 +162,7 @@ test('creation failure stays on Browse and manual Retry preserves focus until it
 	const pending = gate();
 	const state = await setup(page, async (route, attempt) => {
 		if (attempt === 1)
-			return route.fulfill({ status: 503, json: { message: 'Unavailable', code: 'TEST' } });
+			return route.fulfill({ status: 500, json: { message: 'Request failed', code: 'TEST' } });
 		await pending.promise;
 		await route.fulfill({ json: { public_id: 'NextRun1' } });
 	});
@@ -211,7 +211,7 @@ test('failed grouped requests use the guarded submission retry flow', async ({ p
 	const pending = gate();
 	const state = await setup(page, async (route, attempt) => {
 		if (attempt === 1)
-			return route.fulfill({ status: 503, json: { message: 'Unavailable', code: 'TEST' } });
+			return route.fulfill({ status: 500, json: { message: 'Request failed', code: 'TEST' } });
 		await pending.promise;
 		await route.fulfill({ json: { public_id: 'NextRun3' } });
 	});

@@ -11,9 +11,11 @@ import { libraryLoads } from '$lib/stores/libraryLoads';
 import { librarySaves } from '$lib/stores/librarySaves';
 import { notInterestedStore } from '$lib/stores/notInterested';
 import { recommendationsPageStore } from '$lib/stores/recommendationsPage';
+import { unavailableQuote } from '$lib/copy/unavailableQuotes';
 
 const pageState = vi.hoisted(() => ({
-	url: new URL('http://localhost/rate/recommendations/shortlist?request_id=42')
+	url: new URL('http://localhost/rate/recommendations/shortlist?request_id=42'),
+	data: { errorQuoteSeed: 9 }
 }));
 
 vi.mock('$app/state', () => ({ page: pageState }));
@@ -158,6 +160,19 @@ describe('shortlist page auth loading', () => {
 		expect(document.body.textContent).not.toContain(
 			'Your shortlist is taking longer than expected'
 		);
+		rendered.unmount();
+	});
+
+	it('shows a seeded 503 quote and a way back when the service is unavailable', async () => {
+		authStore.setSession(session('user-1', 'token-1'));
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503 }));
+
+		const rendered = render(ShortlistPage);
+		const quote = unavailableQuote(pageState.data.errorQuoteSeed, pageState.url.pathname);
+		await expect.element(rendered.getByRole('alert')).toHaveTextContent(quote.replaceAll('*', ''));
+		await expect
+			.element(rendered.getByRole('link', { name: 'Back to recommendations' }))
+			.toHaveAttribute('href', '/rate/recommendations');
 		rendered.unmount();
 	});
 

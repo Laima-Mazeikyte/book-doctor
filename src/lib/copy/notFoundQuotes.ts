@@ -1,3 +1,5 @@
+import { errorQuote } from './errorQuotes';
+
 /** Approved 404 copy. Asterisks mark inline emphasis, rendered as text and <em>. */
 export const NOT_FOUND_QUOTES = [
 	'Have you tried turning the book off and on again?',
@@ -31,11 +33,6 @@ export const NOT_FOUND_QUOTES = [
 	'This page has been shortlisted for existence.'
 ] as const;
 
-/** A refresh gets a new document seed; each missing path has one stable quote. */
 export function notFoundQuote(seed: number, pathname: string): string {
-	let hash = seed >>> 0;
-	for (const character of pathname) {
-		hash = Math.imul(hash ^ character.codePointAt(0)!, 16777619) >>> 0;
-	}
-	return NOT_FOUND_QUOTES[hash % NOT_FOUND_QUOTES.length];
+	return errorQuote(NOT_FOUND_QUOTES, seed, pathname);
 }

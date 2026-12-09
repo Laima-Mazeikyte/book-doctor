@@ -8,6 +8,8 @@
 	import { withTimeout, wait, RequestTimeoutError } from '$lib/requests/timeout';
 	import LibraryLoadNotice from '$lib/components/LibraryLoadNotice.svelte';
 	import RecommendationLoadNotice from '$lib/components/RecommendationLoadNotice.svelte';
+	import RecommendationUnavailable from '$lib/components/RecommendationUnavailable.svelte';
+	import Button from '$lib/components/Button.svelte';
 	import ShortlistLoading from '$lib/components/shortlist/ShortlistLoading.svelte';
 	import ShortlistError from '$lib/components/shortlist/ShortlistError.svelte';
 	import ShortlistFailed from '$lib/components/shortlist/ShortlistFailed.svelte';
@@ -53,7 +55,9 @@
 	const groups = $derived(
 		run.flavor_groups ? hydrateFlavorGroups(run.flavor_groups, run.books) : []
 	);
-	let viewState = $state<'loading' | 'ready' | 'failed' | 'backend-failed' | 'error'>('loading');
+	let viewState = $state<
+		'loading' | 'ready' | 'failed' | 'backend-failed' | 'unavailable' | 'error'
+	>('loading');
 	let error = $state<string | null>(null);
 	let slowLoading = $state(false);
 	let activeIndex = $state(0);
@@ -149,6 +153,14 @@
 					await invalidateAll();
 					return;
 				}
+				if (
+					cause instanceof RecommendationsHttpError &&
+					cause.status === 503 &&
+					viewState !== 'ready'
+				) {
+					viewState = 'unavailable';
+					return;
+				}
 				error = t('recommendations.failedToLoad');
 				if (viewState !== 'ready')
 					viewState = cause instanceof RequestTimeoutError ? 'failed' : 'error';
@@ -218,6 +230,10 @@
 		/>
 	{:else if viewState === 'failed'}
 		<ShortlistFailed onRetry={retryLoad} />
+	{:else if viewState === 'unavailable'}
+		<RecommendationUnavailable centered>
+			<Button href={backHref} pill>{t('recommendations.backToRecommendations')}</Button>
+		</RecommendationUnavailable>
 	{:else if viewState === 'error'}
 		<ShortlistError onRetry={retryLoad} />
 	{:else}
