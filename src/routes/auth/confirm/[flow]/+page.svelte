@@ -1,0 +1,305 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { onMount, tick } from 'svelte';
+	import type { PageProps } from './$types';
+	import Button from '$lib/components/Button.svelte';
+	import EmailConfirmationMessage from '$lib/components/EmailConfirmationMessage.svelte';
+	import { completeAuthSuccess } from '$lib/auth/completeAuthSuccess';
+	import {
+		getGuestPasswordSetupUser,
+		isVerifiedEmailUser,
+		resendEmailConfirmation,
+		setGuestPasswordSetupUser
+	} from '$lib/auth/emailConfirmation';
+	import { getEmailConfirmationSession, getSupabase } from '$lib/supabase';
+	import { t } from '$lib/copy';
+	import { authModalRequestStore } from '$lib/stores/authModalRequest';
+
+	let { data }: PageProps = $props();
+	let screen = $state<'loading' | 'invalid' | 'request' | 'inbox' | 'choose' | 'password'>(
+		'loading'
+	);
+	let email = $state('');
+	let password = $state('');
+	let confirmation = $state('');
+	let setupUserId: string | null = null;
+	let guestCanResend = $state(false);
+	let busy = $state(false);
+	let error = $state('');
+	let message = $state('');
+	let emailInput = $state<HTMLInputElement>();
+	let passwordInput = $state<HTMLInputElement>();
+
+	onMount(() => {
+		let active = true;
+		async function openConfirmation() {
+			const flow = data.flow;
+			const client = getSupabase();
+			if (!client) {
+				screen = 'invalid';
+				return;
+			}
+
+			try {
+				const session = await getEmailConfirmationSession(flow);
+				if (!active) return;
+				if (session && flow === 'signup') {
+					await goto(resolve('/rate'), { replaceState: true });
+					return;
+				}
+				if (session) {
+					setupUserId = session.user.id;
+					setGuestPasswordSetupUser(setupUserId);
+					screen = 'choose';
+					return;
+				}
+				if (flow === 'guest') {
+					const {
+						data: { user }
+					} = await client.auth.getUser();
+					if (!active) return;
+					const savedUserId = getGuestPasswordSetupUser();
+					if (savedUserId && user?.id === savedUserId && isVerifiedEmailUser(user)) {
+						setupUserId = savedUserId;
+						screen = 'choose';
+						return;
+					}
+					guestCanResend = user?.is_anonymous === true;
+					email = guestCanResend ? (user?.new_email ?? '') : '';
+				}
+			} catch {
+				// An unusable callback uses the same recovery path as an expired link.
+			}
+			if (active) screen = 'invalid';
+		}
+		void openConfirmation();
+		return () => {
+			active = false;
+		};
+	});
+
+	async function openRequest() {
+		error = '';
+		message = '';
+		screen = 'request';
+		await tick();
+		emailInput?.focus();
+	}
+
+	async function resend(e?: SubmitEvent) {
+		e?.preventDefault();
+		if (busy) return;
+		error = '';
+		message = '';
+		busy = true;
+		try {
+			const client = getSupabase();
+			const address = email.trim();
+			const result = client ? await resendEmailConfirmation(client, data.flow, address) : 'failed';
+			if (result === 'sent') {
+				email = address;
+				if (screen === 'inbox') message = t('shared.emailConfirmation.resent');
+				screen = 'inbox';
+			} else if (result === 'missing-guest') {
+				guestCanResend = false;
+				screen = 'request';
+			} else {
+				error = t('shared.emailConfirmation.resendFailed');
+			}
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function openPasswordForm() {
+		screen = 'password';
+		await tick();
+		passwordInput?.focus();
+	}
+
+	async function savePassword(e: SubmitEvent) {
+		e.preventDefault();
+		if (busy) return;
+		error = '';
+		if (password !== confirmation) {
+			error = t('shared.resetPasswordPage.errorMismatch');
+			return;
+		}
+		if (password.length < 6) {
+			error = t('shared.resetPasswordPage.errorWeak');
+			return;
+		}
+
+		busy = true;
+		try {
+			const client = getSupabase();
+			if (!client) throw new Error('Auth unavailable');
+			const {
+				data: { user },
+				error: userError
+			} = await client.auth.getUser();
+			if (userError || !setupUserId || user?.id !== setupUserId || !isVerifiedEmailUser(user)) {
+				setGuestPasswordSetupUser(null);
+				password = '';
+				confirmation = '';
+				screen = 'invalid';
+				return;
+			}
+			const { error: updateError } = await client.auth.updateUser({ password });
+			if (updateError) throw updateError;
+		} catch {
+			error = t('shared.emailConfirmation.passwordFailed');
+			return;
+		} finally {
+			busy = false;
+		}
+
+		setGuestPasswordSetupUser(null);
+		password = '';
+		confirmation = '';
+		screen = 'loading';
+		await completeAuthSuccess().catch(() => {});
+		await goto(resolve('/rate'), { replaceState: true });
+	}
+</script>
+
+<svelte:head>
+	<title>{t('shared.authModal.createAccount')} — {t('shared.header.siteName')}</title>
+	<meta name="robots" content="noindex" />
+</svelte:head>
+
+<div class="confirmation">
+	<section class="confirmation__panel" aria-labelledby="confirmation-title">
+		<h1 id="confirmation-title" class="typ-h3">
+			{t(screen === 'inbox' ? 'shared.emailConfirmation.title' : 'shared.authModal.createAccount')}
+		</h1>
+		{#if error}<p class="confirmation__error" role="alert">{error}</p>{/if}
+		{#if message}<p role="status">{message}</p>{/if}
+		{#if screen === 'loading'}
+			<p role="status">{t('shared.resetPasswordPage.loading')}</p>
+		{:else if screen === 'invalid'}
+			<p>{t('shared.emailConfirmation.invalidOrExpired')}</p>
+			<Button variant="primary" pill onclick={openRequest}>
+				{t('shared.emailConfirmation.getNewLink')}
+			</Button>
+		{:else if screen === 'request'}
+			{#if data.flow === 'guest' && !guestCanResend}
+				<p>{t('shared.emailConfirmation.originalBrowser')}</p>
+				<Button variant="secondary" pill href={resolve('/')}>
+					{t('shared.resetPasswordPage.backHome')}
+				</Button>
+			{:else}
+				<p>{t('shared.emailConfirmation.requestLead')}</p>
+				<form onsubmit={resend}>
+					<label for="confirmation-email">{t('shared.authModal.email')}</label>
+					<input
+						id="confirmation-email"
+						type="email"
+						autocomplete="email"
+						required
+						bind:this={emailInput}
+						bind:value={email}
+						disabled={busy}
+					/>
+					<Button type="submit" variant="primary" pill disabled={busy}>
+						{t(busy ? 'shared.authModal.sendingResetLink' : 'shared.emailConfirmation.getNewLink')}
+					</Button>
+				</form>
+			{/if}
+		{:else if screen === 'inbox'}
+			<EmailConfirmationMessage {email} />
+			<Button variant="primary" pill onclick={() => void resend()} disabled={busy}>
+				{t(busy ? 'shared.authModal.sendingResetLink' : 'shared.emailConfirmation.resend')}
+			</Button>
+			<Button
+				variant="secondary"
+				pill
+				onclick={() => authModalRequestStore.open('signup')}
+				disabled={busy}
+			>
+				{t('shared.emailConfirmation.changeEmail')}
+			</Button>
+		{:else if screen === 'choose'}
+			<Button variant="primary" pill onclick={openPasswordForm}>
+				{t('shared.emailConfirmation.choosePassword')}
+			</Button>
+		{:else if screen === 'password'}
+			<form onsubmit={savePassword}>
+				<label for="guest-password">{t('shared.authModal.password')}</label>
+				<input
+					id="guest-password"
+					type="password"
+					autocomplete="new-password"
+					minlength="6"
+					required
+					aria-describedby="guest-password-hint"
+					bind:this={passwordInput}
+					bind:value={password}
+					disabled={busy}
+				/>
+				<p id="guest-password-hint" class="typ-caption">
+					{t('shared.authModal.passwordRulesSignUp')}
+				</p>
+				<label for="guest-password-confirm">{t('shared.resetPasswordPage.confirmPassword')}</label>
+				<input
+					id="guest-password-confirm"
+					type="password"
+					autocomplete="new-password"
+					minlength="6"
+					required
+					bind:value={confirmation}
+					disabled={busy}
+				/>
+				<Button type="submit" variant="primary" pill disabled={busy}>
+					{t(
+						busy ? 'shared.resetPasswordPage.submitting' : 'shared.emailConfirmation.savePassword'
+					)}
+				</Button>
+			</form>
+		{/if}
+	</section>
+</div>
+
+<style>
+	.confirmation {
+		display: grid;
+		justify-items: center;
+		align-items: start;
+		min-height: 50vh;
+		padding: var(--space-8) var(--space-4);
+	}
+	.confirmation__panel {
+		display: grid;
+		gap: var(--space-4);
+		width: 100%;
+		max-width: 26rem;
+		padding: var(--space-6) var(--space-8);
+		box-sizing: border-box;
+		background: var(--color-card-bg);
+		border-radius: var(--radius-md);
+		box-shadow: var(--shadow-card);
+	}
+	h1,
+	p {
+		margin: 0;
+	}
+	form {
+		display: grid;
+		gap: var(--space-3);
+	}
+	input {
+		width: 100%;
+		min-height: var(--min-tap);
+		box-sizing: border-box;
+		padding: var(--space-2) var(--space-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font: inherit;
+	}
+	.confirmation__error {
+		color: var(--color-error-text);
+	}
+</style>
