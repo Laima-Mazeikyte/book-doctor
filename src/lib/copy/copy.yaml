@@ -260,7 +260,6 @@ en:
       verify: 'Confirm email'
       invalidCode: 'This code is invalid or has expired.'
       verifyFailed: 'We couldn’t confirm your email. Try again.'
-      send: 'Send confirmation email'
       resend: 'Resend email'
       changeEmail: 'Use a different email'
       resent: 'Check your inbox for a new confirmation code.'
