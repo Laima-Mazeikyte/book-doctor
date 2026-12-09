@@ -42,9 +42,11 @@ Fill in values as needed. The table below matches `.env.example`.
 
 Recovery links target **`/auth/reset-password`** on your site. For a **hosted** Supabase project, add that URL under **Authentication → URL configuration → Redirect URLs** in the Supabase dashboard (for example `https://your-app.netlify.app/auth/reset-password`).
 
-Email confirmation links use **`/auth/confirm/signup`** for new accounts and **`/auth/confirm/guest`** for guests adding an email to their library account. Add both exact URLs on the production origin before deployment. For Unread, these are `https://unread.world/auth/confirm/signup` and `https://unread.world/auth/confirm/guest`. Add the equivalent URLs for any preview origin used to test Auth. The Supabase CLI stack has email confirmation enabled and captures the messages in its local email inbox.
-
 For **local Supabase CLI** stacks, `supabase/config.toml` already lists common dev URLs (including `http://127.0.0.1:5173/auth/reset-password` for the default Vite port).
+
+### Email confirmation codes
+
+Keep **Confirm email** enabled. In the hosted Supabase project's **Authentication → Email Templates**, use `{{ .Token }}` in **Confirm sign up** and **Change email address** to send six-digit codes. Readers enter the code in Unread, and guests continue to password setup in the same tab. The local Supabase CLI stack uses code templates and captures messages in the local email inbox.
 
 ## 3. Supabase backend
 

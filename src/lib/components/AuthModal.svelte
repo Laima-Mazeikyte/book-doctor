@@ -4,14 +4,14 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Button from '$lib/components/Button.svelte';
-	import EmailConfirmationMessage from '$lib/components/EmailConfirmationMessage.svelte';
+	import EmailConfirmationForm from '$lib/components/EmailConfirmationForm.svelte';
 	import ResendEmailButton from '$lib/components/ResendEmailButton.svelte';
 	import { completeAuthSuccess } from '$lib/auth/completeAuthSuccess';
 	import {
-		emailConfirmationRedirect,
 		isVerifiedEmailUser,
 		resendEmailConfirmation,
-		setGuestPasswordSetupUser
+		setGuestPasswordSetupUser,
+		verifyEmailConfirmation
 	} from '$lib/auth/emailConfirmation';
 	import { emailResendDeadline, startEmailResendCooldown } from '$lib/auth/emailResendCooldown';
 	import { MIN_NEW_PASSWORD_LENGTH } from '$lib/auth/passwordPolicy';
@@ -44,10 +44,12 @@
 	let signInPassword = $state('');
 	let signUpPassword = $state('');
 	let confirmationGuestId = $state<string | null>(null);
+	let confirmationCode = $state('');
 	const guestSignup = $derived($authStore.user?.is_anonymous === true);
 	let revealSignInPassword = $state(false);
 	let revealSignUpPassword = $state(false);
 	let loading = $state(false);
+	let verifying = $state(false);
 	let error = $state<string | null>(null);
 	let successMessage = $state<string | null>(null);
 	let panelEl = $state<HTMLDivElement | null>(null);
@@ -103,6 +105,7 @@
 		signInPassword = '';
 		signUpPassword = '';
 		confirmationGuestId = null;
+		confirmationCode = '';
 	}
 
 	function showEmailConfirmation(address: string, guestId: string | null = null) {
@@ -328,10 +331,7 @@
 			}
 
 			if (currentSession?.user.is_anonymous) {
-				const { data, error: updateErr } = await supabase.auth.updateUser(
-					{ email: address },
-					{ emailRedirectTo: emailConfirmationRedirect('guest') }
-				);
+				const { data, error: updateErr } = await supabase.auth.updateUser({ email: address });
 				if (!isCurrentAuthRequest(requestId)) return;
 				if (updateErr) {
 					error = t('shared.authModal.errorSignUpFailed');
@@ -339,10 +339,7 @@
 				}
 				const guestId = currentSession.user.id;
 				if (data.user?.id === guestId && isVerifiedEmailUser(data.user)) {
-					setGuestPasswordSetupUser(guestId);
-					clearDraft();
-					onClose();
-					await goto(resolve('/auth/confirm/[flow]', { flow: 'guest' }));
+					await openGuestPasswordSetup(guestId);
 					return;
 				}
 				startEmailResendCooldown('guest', address);
@@ -356,8 +353,7 @@
 			}
 			const { data, error: err } = await supabase.auth.signUp({
 				email: address,
-				password: signUpPassword,
-				options: { emailRedirectTo: emailConfirmationRedirect('signup') }
+				password: signUpPassword
 			});
 			if (!isCurrentAuthRequest(requestId)) return;
 			if (err) {
@@ -377,6 +373,44 @@
 		}
 	}
 
+	async function openGuestPasswordSetup(guestId: string) {
+		setGuestPasswordSetupUser(guestId);
+		clearDraft();
+		onClose();
+		await goto(resolve('/auth/set-password'));
+	}
+
+	async function handleConfirmationVerify(code: string) {
+		if (loading) return;
+		error = null;
+		successMessage = null;
+		const requestId = beginAuthRequest();
+		const guestId = confirmationGuestId;
+		verifying = true;
+		try {
+			const supabase = getSupabase();
+			const result = supabase
+				? await verifyEmailConfirmation(supabase, email, code, guestId)
+				: 'failed';
+			if (!isCurrentAuthRequest(requestId)) return;
+			if (result === 'verified') {
+				if (guestId) {
+					await openGuestPasswordSetup(guestId);
+				} else {
+					await closeAfterAuthSuccess();
+					await goto(resolve('/rate'));
+				}
+			} else if (result === 'invalid') {
+				error = t('shared.emailConfirmation.invalidCode');
+			} else {
+				error = t('shared.emailConfirmation.verifyFailed');
+			}
+		} finally {
+			verifying = false;
+			finishAuthRequest(requestId);
+		}
+	}
+
 	async function handleConfirmationResend() {
 		const flow = confirmationGuestId ? 'guest' : 'signup';
 		if (loading || emailResendDeadline(flow, email) > Date.now()) return;
@@ -385,13 +419,14 @@
 		const requestId = beginAuthRequest();
 		try {
 			const supabase = getSupabase();
-			const result = supabase
-				? await resendEmailConfirmation(supabase, flow, email, confirmationGuestId ?? undefined)
-				: 'failed';
+			const sent = supabase && (await resendEmailConfirmation(supabase, email, confirmationGuestId));
 			if (!isCurrentAuthRequest(requestId)) return;
-			if (result === 'sent') successMessage = t('shared.emailConfirmation.resent');
-			else if (result === 'missing-guest') error = t('shared.emailConfirmation.originalBrowser');
-			else error = t('shared.emailConfirmation.resendFailed');
+			if (sent) {
+				confirmationCode = '';
+				successMessage = t('shared.emailConfirmation.resent');
+			} else {
+				error = t('shared.emailConfirmation.resendFailed');
+			}
 		} finally {
 			finishAuthRequest(requestId);
 		}
@@ -518,11 +553,18 @@
 
 			{#if tab === 'confirm'}
 				<div class="auth-modal__form">
-					<EmailConfirmationMessage {email} />
+					<EmailConfirmationForm
+						{email}
+						bind:code={confirmationCode}
+						busy={loading}
+						invalid={error === t('shared.emailConfirmation.invalidCode')}
+						onverify={handleConfirmationVerify}
+					/>
 					<ResendEmailButton
 						flow={confirmationGuestId ? 'guest' : 'signup'}
 						{email}
 						busy={loading}
+						sending={loading && !verifying}
 						onclick={handleConfirmationResend}
 					/>
 					<Button

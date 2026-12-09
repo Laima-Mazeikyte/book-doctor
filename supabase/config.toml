@@ -155,12 +155,6 @@ additional_redirect_urls = [
 	"http://127.0.0.1:3000/auth/reset-password",
 	"http://127.0.0.1:5173/auth/reset-password",
 	"http://localhost:5173/auth/reset-password",
-	"http://127.0.0.1:3000/auth/confirm/signup",
-	"http://127.0.0.1:3000/auth/confirm/guest",
-	"http://127.0.0.1:5173/auth/confirm/signup",
-	"http://127.0.0.1:5173/auth/confirm/guest",
-	"http://localhost:5173/auth/confirm/signup",
-	"http://localhost:5173/auth/confirm/guest",
 ]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
@@ -238,6 +232,12 @@ otp_expiry = 3600
 # [auth.email.template.invite]
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.confirmation]
+content_path = "./supabase/templates/confirmation-code.html"
+
+[auth.email.template.email_change]
+content_path = "./supabase/templates/confirmation-code.html"
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]

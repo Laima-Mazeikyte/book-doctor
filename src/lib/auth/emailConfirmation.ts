@@ -1,18 +1,9 @@
-import { base } from '$app/paths';
-import { isAuthSessionMissingError, type SupabaseClient, type User } from '@supabase/supabase-js';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { startEmailResendCooldown } from './emailResendCooldown';
 
 export type EmailConfirmationFlow = 'signup' | 'guest';
 const guestSetupKey = 'unread:guest-password-setup';
 let guestSetupUserId: string | null = null;
-
-export function emailConfirmationPath(flow: EmailConfirmationFlow): string {
-	return `${base}/auth/confirm/${flow}`;
-}
-
-export function emailConfirmationRedirect(flow: EmailConfirmationFlow): string {
-	return new URL(emailConfirmationPath(flow), window.location.origin).href;
-}
 
 export function isVerifiedEmailUser(
 	user: User | null | undefined
@@ -38,36 +29,71 @@ export function getGuestPasswordSetupUser(): string | null {
 	}
 }
 
+export function isEmailConfirmationCode(code: string): boolean {
+	return /^[0-9]{6}$/.test(code);
+}
+
+async function hasPendingGuestEmail(client: SupabaseClient, guestId: string, email: string) {
+	const {
+		data: { user },
+		error
+	} = await client.auth.getUser();
+	return (
+		!error &&
+		user?.id === guestId &&
+		user.is_anonymous === true &&
+		user.new_email?.toLowerCase() === email.toLowerCase()
+	);
+}
+
+export async function verifyEmailConfirmation(
+	client: SupabaseClient,
+	email: string,
+	token: string,
+	expectedGuestId: string | null
+): Promise<'verified' | 'invalid' | 'failed'> {
+	if (!isEmailConfirmationCode(token)) return 'invalid';
+	try {
+		if (expectedGuestId && !(await hasPendingGuestEmail(client, expectedGuestId, email)))
+			return 'failed';
+
+		const { data, error } = await client.auth.verifyOtp({
+			email,
+			token,
+			type: expectedGuestId ? 'email_change' : 'email'
+		});
+		if (error) return error.code === 'otp_expired' ? 'invalid' : 'failed';
+
+		const user = data.session?.user;
+		if (!isVerifiedEmailUser(user) || user.email.toLowerCase() !== email.toLowerCase())
+			return 'failed';
+		if (expectedGuestId && user.id !== expectedGuestId) return 'failed';
+		return 'verified';
+	} catch {
+		return 'failed';
+	}
+}
+
 export async function resendEmailConfirmation(
 	client: SupabaseClient,
-	flow: EmailConfirmationFlow,
 	email: string,
-	expectedGuestId?: string
-): Promise<'sent' | 'failed' | 'missing-guest'> {
-	const options = { emailRedirectTo: emailConfirmationRedirect(flow) };
+	expectedGuestId: string | null
+): Promise<boolean> {
 	try {
-		if (flow === 'signup') {
-			const { error } = await client.auth.resend({ type: 'signup', email, options });
-			startEmailResendCooldown(flow, email, error);
-			return error ? 'failed' : 'sent';
+		if (!expectedGuestId) {
+			const { error } = await client.auth.resend({ type: 'signup', email });
+			startEmailResendCooldown('signup', email, error);
+			return !error;
 		}
 
 		// An anonymous user has only a pending email. Auth's resend endpoint looks up
 		// the current email, so reissue the change from the original guest session.
-		const {
-			data: { user },
-			error: userError
-		} = await client.auth.getUser();
-		if (userError && !isAuthSessionMissingError(userError)) return 'failed';
-		if (!user?.is_anonymous || (expectedGuestId && user.id !== expectedGuestId)) {
-			return 'missing-guest';
-		}
-		if (user.new_email?.toLowerCase() !== email.toLowerCase()) return 'failed';
+		if (!(await hasPendingGuestEmail(client, expectedGuestId, email))) return false;
 
-		const { error } = await client.auth.updateUser({ email }, options);
-		startEmailResendCooldown(flow, email, error);
-		return error ? 'failed' : 'sent';
+		const { error } = await client.auth.updateUser({ email });
+		startEmailResendCooldown('guest', email, error);
+		return !error;
 	} catch {
-		return 'failed';
+		return false;
 	}
 }

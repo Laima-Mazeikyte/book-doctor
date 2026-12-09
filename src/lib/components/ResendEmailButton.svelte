@@ -8,16 +8,14 @@
 		flow,
 		email,
 		busy,
-		type = 'button',
-		label = t('shared.emailConfirmation.resend'),
+		sending,
 		onclick
 	}: {
 		flow: EmailConfirmationFlow;
 		email: string;
 		busy: boolean;
-		type?: 'button' | 'submit';
-		label?: string;
-		onclick?: () => void;
+		sending: boolean;
+		onclick: () => void;
 	} = $props();
 
 	const timerId = $props.id();
@@ -25,7 +23,9 @@
 	const countdown = $derived(
 		`${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`
 	);
-	const buttonLabel = $derived(busy ? t('shared.authModal.sendingResetLink') : label);
+	const buttonLabel = $derived(
+		t(sending ? 'shared.authModal.sendingResetLink' : 'shared.emailConfirmation.resend')
+	);
 
 	$effect(() => {
 		const deadline = emailResendDeadline(flow, email);
@@ -42,9 +42,8 @@
 </script>
 
 <Button
-	variant="primary"
+	variant="secondary"
 	pill
-	{type}
 	disabled={busy || secondsLeft > 0}
 	aria-label={buttonLabel}
 	aria-describedby={secondsLeft ? timerId : undefined}

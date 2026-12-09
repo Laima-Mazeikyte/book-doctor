@@ -7,6 +7,7 @@ const supabaseUrl = new URL(env.PUBLIC_SUPABASE_URL || env.VITE_SUPABASE_URL).or
 const authStorageKey = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`;
 const email = 'reader@example.test';
 const password = 'test-password';
+const confirmationCode = '012345';
 const guestId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const readerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ratedBook = {
@@ -72,12 +73,13 @@ async function seedSession(page: Page, account: ReturnType<typeof user>) {
 
 function authFixture() {
 	const state = {
-		signupRedirect: '',
-		guestRedirect: '',
+		signupCount: 0,
+		guestEmailCount: 0,
 		pendingGuestEmail: '',
 		resendCount: 0,
 		failResend: false,
 		readerConfirmed: false,
+		verifications: [] as { type: string; email: string; token: string }[],
 		requireRecentLogin: false,
 		recoveryRedirect: '',
 		passwordUpdates: [] as { id: string; password: string }[]
@@ -94,7 +96,8 @@ function authFixture() {
 			const redirect = url.searchParams.get('redirect_to') ?? '';
 
 			if (url.pathname === '/auth/v1/signup') {
-				state.signupRedirect = redirect;
+				state.signupCount++;
+				expect(redirect).toBe('');
 				return route.fulfill({
 					json: {
 						user: {
@@ -117,6 +120,22 @@ function authFixture() {
 							}
 						})
 					: route.fulfill({ json: {} });
+			}
+			if (url.pathname === '/auth/v1/verify') {
+				const { type, email: submittedEmail, token } = request.postDataJSON();
+				state.verifications.push({ type, email: submittedEmail, token });
+				const guest = type === 'email_change';
+				if (
+					token !== confirmationCode ||
+					submittedEmail !== (guest ? state.pendingGuestEmail : email)
+				) {
+					return route.fulfill({
+						status: 403,
+						json: { error_code: 'otp_expired', msg: 'Token has expired or is invalid' }
+					});
+				}
+				if (!guest) state.readerConfirmed = true;
+				return route.fulfill({ json: session(user(guest ? guestId : readerId)) });
 			}
 			if (url.pathname === '/auth/v1/recover') {
 				expect(request.postDataJSON()).toMatchObject({ email });
@@ -147,7 +166,8 @@ function authFixture() {
 						expect(body).toMatchObject({ email });
 						expect(body).not.toHaveProperty('password');
 						expect(account.id).toBe(guestId);
-						state.guestRedirect = redirect;
+						state.guestEmailCount++;
+						expect(redirect).toBe('');
 						state.pendingGuestEmail = body.email;
 					} else {
 						if (state.requireRecentLogin) {
@@ -191,7 +211,7 @@ function authFixture() {
 	return { state, install };
 }
 
-test('new signup and unconfirmed sign-in show the inbox screen with resend and address editing', async ({
+test('signup and unconfirmed sign-in share code entry, resend and address editing', async ({
 	page
 }) => {
 	await page.clock.install();
@@ -206,16 +226,16 @@ test('new signup and unconfirmed sign-in show the inbox screen with resend and a
 	await signupPassword.fill('sevenxx');
 	await dialog.locator('form').getByRole('button', { name: 'Join Unread', exact: true }).click();
 	await expect(dialog.getByText('At least 8 characters.', { exact: true })).toBeVisible();
-	expect(fixture.state.signupRedirect).toBe('');
+	expect(fixture.state.signupCount).toBe(0);
 	await signupPassword.fill(password);
 	await dialog.locator('form').getByRole('button', { name: 'Join Unread', exact: true }).click();
 
 	const heading = dialog.getByRole('heading', { name: 'Check your email' });
 	await expect(heading).toBeFocused();
 	await expect(
-		dialog.getByText(`Look for a confirmation link at ${email}.`, { exact: true })
+		dialog.getByText(`Enter the 6-digit code we sent to ${email}.`, { exact: true })
 	).toBeVisible();
-	expect(fixture.state.signupRedirect).toBe(`${origin}/auth/confirm/signup`);
+	expect(fixture.state.signupCount).toBe(1);
 	await expect(dialog.getByLabel('Password', { exact: true })).toHaveCount(0);
 	const resend = dialog.getByRole('button', { name: 'Resend email', exact: true });
 	const timer = dialog.getByRole('timer');
@@ -236,7 +256,7 @@ test('new signup and unconfirmed sign-in show the inbox screen with resend and a
 	fixture.state.failResend = false;
 	await resend.click();
 	await expect(dialog.getByRole('status')).toHaveText(
-		'Check your inbox for a new confirmation link.'
+		'Check your inbox for a new confirmation code.'
 	);
 	await expect(resend).toBeDisabled();
 	expect(fixture.state.resendCount).toBe(2);
@@ -252,63 +272,91 @@ test('new signup and unconfirmed sign-in show the inbox screen with resend and a
 	await expect(heading).toBeVisible();
 	await expect(resend).toBeDisabled();
 
-	fixture.state.readerConfirmed = true;
-	await page.goto(confirmationLink(fixture.state.signupRedirect, user(readerId), 'signup'));
+	const code = dialog.getByLabel('Confirmation code');
+	const confirm = dialog.getByRole('button', { name: 'Confirm email', exact: true });
+	await expect(code).toHaveAttribute('autocomplete', 'one-time-code');
+	await code.fill('12345');
+	await expect(confirm).toBeDisabled();
+	await code.fill('123456');
+	await confirm.click();
+	await expect(dialog.getByRole('alert')).toHaveText('This code is invalid or has expired.');
+	await expect(code).toHaveAttribute('aria-invalid', 'true');
+	await code.fill(confirmationCode);
+	await confirm.click();
 	await expect(page).toHaveURL(`${origin}/rate`);
 	await expect(page.getByRole('button', { name: 'Account', exact: true })).toBeVisible();
+	expect(page.context().pages()).toEqual([page]);
+	expect(fixture.state.verifications).toEqual([
+		{ type: 'email', email, token: '123456' },
+		{ type: 'email', email, token: confirmationCode }
+	]);
 });
 
-test('a guest can verify on another device and set a password for the same user', async ({
-	page,
-	browser
-}) => {
+test('a new signup can confirm in the original tab', async ({ page }) => {
+	const fixture = authFixture();
+	await fixture.install(page.context());
+	await page.goto(origin);
+	await page.getByRole('button', { name: 'Join Unread', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByLabel('Email', { exact: true }).fill(email);
+	await dialog.getByLabel('Password', { exact: true }).fill(password);
+	await dialog.locator('form').getByRole('button', { name: 'Join Unread', exact: true }).click();
+	await dialog.getByLabel('Confirmation code').fill(confirmationCode);
+	await dialog.getByRole('button', { name: 'Confirm email', exact: true }).click();
+	await expect(page).toHaveURL(`${origin}/rate`);
+	await expect(page.getByRole('button', { name: 'Account', exact: true })).toBeVisible();
+	expect(page.context().pages()).toEqual([page]);
+});
+
+test('a guest can resend, confirm and keep their library on mobile', async ({ page, browser }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
 	await page.clock.install();
 	const fixture = authFixture();
 	await fixture.install(page.context());
 	await seedSession(page, user(guestId, true));
 	await page.goto(`${origin}/my-bookshelf`);
 	await expect(page.getByText(ratedBook.book_name, { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Menu', exact: true }).click();
 	await page.getByRole('button', { name: 'Join Unread', exact: true }).click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByLabel('Password', { exact: true })).toHaveCount(0);
 	await dialog.getByLabel('Email', { exact: true }).fill(email);
 	await dialog.getByRole('button', { name: 'Send confirmation email' }).click();
-	await expect(dialog.getByRole('heading', { name: 'Check your email' })).toBeVisible();
-	expect(fixture.state.guestRedirect).toBe(`${origin}/auth/confirm/guest`);
 	const resend = dialog.getByRole('button', { name: 'Resend email' });
 	await expect(resend).toBeDisabled();
 	await expect(dialog.getByRole('timer')).toBeVisible();
 	await page.clock.fastForward(61_000);
 	await resend.click();
 	await expect(dialog.getByRole('status')).toHaveText(
-		'Check your inbox for a new confirmation link.'
+		'Check your inbox for a new confirmation code.'
 	);
+	expect(fixture.state.guestEmailCount).toBe(2);
 	expect(fixture.state.resendCount).toBe(0);
 	expect(fixture.state.passwordUpdates).toEqual([]);
+	await dialog.getByLabel('Confirmation code').fill(confirmationCode);
+	await dialog.getByRole('button', { name: 'Confirm email', exact: true }).click();
 
-	const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
-	try {
-		await fixture.install(phone);
-		const mobile = await phone.newPage();
-		await mobile.goto(confirmationLink(fixture.state.guestRedirect, user(guestId), 'email_change'));
-		await expect(mobile.getByRole('heading', { name: 'Choose a password' })).toBeVisible();
-		await expect(mobile.getByLabel('Password', { exact: true })).toBeFocused();
-		await mobile.reload();
-		const guestPassword = mobile.getByLabel('Password', { exact: true });
-		await expect(guestPassword).toBeFocused();
-		await expect(guestPassword).toHaveAttribute('minlength', '8');
-		await guestPassword.fill('sevenxx');
-		await mobile.getByLabel('Confirm password', { exact: true }).fill('sevenxx');
-		await mobile.getByRole('button', { name: 'Save password' }).click();
-		expect(fixture.state.passwordUpdates).toEqual([]);
-		await guestPassword.fill(password);
-		await mobile.getByLabel('Confirm password', { exact: true }).fill(password);
-		await mobile.getByRole('button', { name: 'Save password' }).click();
-		await expect(mobile).toHaveURL(`${origin}/rate`);
-		expect(fixture.state.passwordUpdates).toEqual([{ id: guestId, password }]);
-	} finally {
-		await phone.close();
-	}
+	await expect(page).toHaveURL(`${origin}/auth/set-password`);
+	const passwordInput = page.getByLabel('Password', { exact: true });
+	await expect(passwordInput).toBeFocused();
+	await page.reload();
+	await expect(passwordInput).toBeFocused();
+	await expect(passwordInput).toHaveAttribute('minlength', '8');
+	await passwordInput.fill('sevenxx');
+	await page.getByLabel('Confirm password', { exact: true }).fill('sevenxx');
+	await page.getByRole('button', { name: 'Save password' }).click();
+	expect(fixture.state.passwordUpdates).toEqual([]);
+	await passwordInput.fill(password);
+	await page.getByLabel('Confirm password', { exact: true }).fill(password);
+	await page.getByRole('button', { name: 'Save password' }).click();
+	await expect(page).toHaveURL(`${origin}/rate`);
+	expect(page.context().pages()).toEqual([page]);
+	expect(fixture.state.verifications).toEqual([
+		{ type: 'email_change', email, token: confirmationCode }
+	]);
+	expect(fixture.state.passwordUpdates).toEqual([{ id: guestId, password }]);
+	await page.goto(`${origin}/my-bookshelf`);
+	await expect(page.getByText(ratedBook.book_name, { exact: true })).toBeVisible();
 
 	const freshBrowser = await browser.newContext();
 	try {
@@ -337,7 +385,15 @@ test('a guest with a stale session finishes password setup through a recovery li
 	const fixture = authFixture();
 	fixture.state.requireRecentLogin = true;
 	await fixture.install(page.context());
-	await page.goto(confirmationLink(`${origin}/auth/confirm/guest`, user(guestId), 'email_change'));
+	await seedSession(page, user(guestId, true));
+	await page.goto(origin);
+	await page.getByRole('button', { name: 'Join Unread', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByLabel('Email', { exact: true }).fill(email);
+	await dialog.getByRole('button', { name: 'Send confirmation email' }).click();
+	await dialog.getByLabel('Confirmation code').fill(confirmationCode);
+	await dialog.getByRole('button', { name: 'Confirm email', exact: true }).click();
+	await expect(page).toHaveURL(`${origin}/auth/set-password`);
 	await page.getByLabel('Password', { exact: true }).fill(password);
 	await page.getByLabel('Confirm password', { exact: true }).fill(password);
 	await page.getByRole('button', { name: 'Save password' }).click();
@@ -363,27 +419,15 @@ test('a guest with a stale session finishes password setup through a recovery li
 	expect(fixture.state.passwordUpdates).toEqual([{ id: guestId, password }]);
 });
 
-test('expired links offer a fresh signup link and direct a guest without its session to the original browser', async ({
-	page
-}) => {
+test('old confirmation URLs no longer sign readers in', async ({ page }) => {
 	const fixture = authFixture();
 	await fixture.install(page.context());
-	await page.goto(`${origin}/auth/confirm/signup#error_code=otp_expired`);
-	await expect(page.getByText('This confirmation link is invalid or has expired.')).toBeVisible();
-	await page.getByRole('button', { name: 'Get a new link' }).click();
-	await page.getByLabel('Email', { exact: true }).fill(email);
-	await page.getByRole('button', { name: 'Get a new link' }).click();
-	await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Resend email' })).toBeDisabled();
-	await expect(page.getByRole('timer')).toBeVisible();
-
-	await page.goto(`${origin}/auth/confirm/guest#error_code=otp_expired`);
-	await page.getByRole('button', { name: 'Get a new link' }).click();
-	await expect(
-		page.getByText('Open Unread in the browser where you started, then request a new link.')
-	).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Save password' })).toHaveCount(0);
-	expect(fixture.state.passwordUpdates).toEqual([]);
+	const response = await page.goto(
+		confirmationLink(`${origin}/auth/confirm/signup`, user(readerId), 'signup')
+	);
+	expect(response?.status()).toBe(404);
+	await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
+	expect(await page.evaluate((key) => localStorage.getItem(key), authStorageKey)).toBeNull();
 });
 
 test('opening the guest return page while signed into another account cannot start password setup', async ({
@@ -392,8 +436,12 @@ test('opening the guest return page while signed into another account cannot sta
 	const fixture = authFixture();
 	await fixture.install(page.context());
 	await seedSession(page, user(readerId));
-	await page.goto(`${origin}/auth/confirm/guest`);
-	await expect(page.getByText('This confirmation link is invalid or has expired.')).toBeVisible();
+	await page.addInitScript(
+		(id) => sessionStorage.setItem('unread:guest-password-setup', id),
+		guestId
+	);
+	await page.goto(`${origin}/auth/set-password`);
+	await expect(page).toHaveURL(`${origin}/`);
 	await expect(page.getByRole('button', { name: 'Save password' })).toHaveCount(0);
 	expect(fixture.state.passwordUpdates).toEqual([]);
 });
