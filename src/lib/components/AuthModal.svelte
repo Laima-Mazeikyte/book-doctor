@@ -118,11 +118,12 @@
 		confirmationCode = '';
 	}
 
-	function showEmailConfirmation(address: string, guestId: string | null = null) {
+	function showEmailConfirmation(address: string, guestId: string | null = null, password = '') {
 		clearDraft();
 		clearTransientState();
 		email = address;
 		confirmationGuestId = guestId;
+		signUpPassword = password;
 		tab = 'confirm';
 	}
 
@@ -148,7 +149,12 @@
 	/** Dismiss modal but keep in-memory draft for reopen on the same route. */
 	function closeModal() {
 		if (loading) return;
-		if (tab === 'password' || tab === 'recovery') {
+		if (
+			tab === 'password' ||
+			tab === 'recovery' ||
+			(tab === 'signup' && guestSignup) ||
+			(tab === 'confirm' && confirmationGuestId)
+		) {
 			finishAuthModal();
 			return;
 		}
@@ -223,7 +229,7 @@
 
 	$effect(() => {
 		const activeTab = tab;
-		if (!open || !panelEl) return;
+		if (!open || !panelEl || (activeTab === 'password' && loading)) return;
 		tick().then(() => {
 			if (!open || !panelEl || tab !== activeTab) return;
 			let selector = 'input[type="email"]';
@@ -328,6 +334,11 @@
 		if (loading) return;
 		error = null;
 		successMessage = null;
+		const password = signUpPassword;
+		if (password.length < MIN_NEW_PASSWORD_LENGTH) {
+			error = t('shared.resetPasswordPage.errorWeak');
+			return;
+		}
 		const supabase = getSupabase();
 		if (!supabase) {
 			error = t('shared.authModal.errorUnableToConnect');
@@ -356,21 +367,17 @@
 				}
 				const guestId = currentSession.user.id;
 				if (data.user?.id === guestId && isVerifiedEmailUser(data.user)) {
-					showGuestPasswordSetup(guestId);
+					await completeGuestSignup(guestId, password, requestId);
 					return;
 				}
 				startEmailResendCooldown('guest', address);
-				showEmailConfirmation(address, guestId);
+				showEmailConfirmation(address, guestId, password);
 				return;
 			}
 
-			if (signUpPassword.length < MIN_NEW_PASSWORD_LENGTH) {
-				error = t('shared.resetPasswordPage.errorWeak');
-				return;
-			}
 			const { data, error: err } = await supabase.auth.signUp({
 				email: address,
-				password: signUpPassword
+				password
 			});
 			if (!isCurrentAuthRequest(requestId)) return;
 			if (err) {
@@ -390,11 +397,15 @@
 		}
 	}
 
-	function showGuestPasswordSetup(guestId: string) {
+	async function completeGuestSignup(guestId: string, password: string, requestId: number) {
 		setGuestPasswordSetupUser(guestId);
-		clearDraft();
-		clearTransientState();
-		tab = 'password';
+		signUpPassword = '';
+		if (password.length < MIN_NEW_PASSWORD_LENGTH) {
+			clearDraft();
+			tab = 'password';
+			return;
+		}
+		await saveGuestPassword(password, requestId);
 	}
 
 	async function handleConfirmationVerify(code: string) {
@@ -412,7 +423,7 @@
 			if (!isCurrentAuthRequest(requestId)) return;
 			if (result === 'verified') {
 				if (guestId) {
-					showGuestPasswordSetup(guestId);
+					await completeGuestSignup(guestId, signUpPassword, requestId);
 				} else {
 					await closeAfterAuthSuccess();
 					await goto(resolve('/rate'));
@@ -443,6 +454,14 @@
 		}
 
 		const requestId = beginAuthRequest();
+		try {
+			await saveGuestPassword(password, requestId);
+		} finally {
+			finishAuthRequest(requestId);
+		}
+	}
+
+	async function saveGuestPassword(password: string, requestId: number) {
 		const setupUserId = $guestPasswordSetupUser;
 		try {
 			const client = getSupabase();
@@ -477,9 +496,12 @@
 			await completeAuthSuccess().catch(() => {});
 			finishAuthModal();
 		} catch {
-			if (isCurrentAuthRequest(requestId)) error = t('shared.emailConfirmation.passwordFailed');
-		} finally {
-			finishAuthRequest(requestId);
+			if (!isCurrentAuthRequest(requestId)) return;
+			if (tab !== 'password') {
+				clearDraft();
+				tab = 'password';
+			}
+			error = t('shared.emailConfirmation.passwordFailed');
 		}
 	}
 
@@ -515,7 +537,8 @@
 		const requestId = beginAuthRequest();
 		try {
 			const supabase = getSupabase();
-			const sent = supabase && (await resendEmailConfirmation(supabase, email, confirmationGuestId));
+			const sent =
+				supabase && (await resendEmailConfirmation(supabase, email, confirmationGuestId));
 			if (!isCurrentAuthRequest(requestId)) return;
 			if (sent) {
 				confirmationCode = '';
@@ -711,7 +734,9 @@
 					</div>
 					<Button type="submit" variant="primary" pill disabled={loading}>
 						{t(
-							loading ? 'shared.resetPasswordPage.submitting' : 'shared.emailConfirmation.savePassword'
+							loading
+								? 'shared.resetPasswordPage.submitting'
+								: 'shared.emailConfirmation.savePassword'
 						)}
 					</Button>
 				</form>
@@ -826,47 +851,45 @@
 							disabled={loading}
 						/>
 					</div>
-					{#if !guestSignup}<div class="auth-modal__field">
-							<label class="auth-modal__label" for="auth-password-signup"
-								>{t('shared.authModal.password')}</label
+					<div class="auth-modal__field">
+						<label class="auth-modal__label" for="auth-password-signup"
+							>{t('shared.authModal.password')}</label
+						>
+						<p id="auth-password-signup-hint" class="auth-modal__hint">
+							{t('shared.authModal.passwordRulesSignUp', { minimum: MIN_NEW_PASSWORD_LENGTH })}
+						</p>
+						<div class="auth-modal__password-wrap">
+							<input
+								id="auth-password-signup"
+								type={revealSignUpPassword ? 'text' : 'password'}
+								class="auth-modal__input auth-modal__input--with-toggle"
+								bind:value={signUpPassword}
+								required
+								minlength={MIN_NEW_PASSWORD_LENGTH}
+								autocomplete="new-password"
+								aria-describedby="auth-password-signup-hint"
+								disabled={loading}
+							/>
+							<button
+								type="button"
+								class="auth-modal__password-toggle"
+								aria-label={revealSignUpPassword
+									? t('shared.authModal.hidePassword')
+									: t('shared.authModal.showPassword')}
+								aria-pressed={revealSignUpPassword}
+								disabled={loading}
+								onclick={() => (revealSignUpPassword = !revealSignUpPassword)}
 							>
-							<p id="auth-password-signup-hint" class="auth-modal__hint">
-								{t('shared.authModal.passwordRulesSignUp', { minimum: MIN_NEW_PASSWORD_LENGTH })}
-							</p>
-							<div class="auth-modal__password-wrap">
-								<input
-									id="auth-password-signup"
-									type={revealSignUpPassword ? 'text' : 'password'}
-									class="auth-modal__input auth-modal__input--with-toggle"
-									bind:value={signUpPassword}
-									required
-									minlength={MIN_NEW_PASSWORD_LENGTH}
-									autocomplete="new-password"
-									aria-describedby="auth-password-signup-hint"
-									disabled={loading}
-								/>
-								<button
-									type="button"
-									class="auth-modal__password-toggle"
-									aria-label={revealSignUpPassword
-										? t('shared.authModal.hidePassword')
-										: t('shared.authModal.showPassword')}
-									aria-pressed={revealSignUpPassword}
-									disabled={loading}
-									onclick={() => (revealSignUpPassword = !revealSignUpPassword)}
-								>
-									{#if revealSignUpPassword}
-										<EyeOff size={20} aria-hidden="true" />
-									{:else}
-										<Eye size={20} aria-hidden="true" />
-									{/if}
-								</button>
-							</div>
-						</div>{/if}
+								{#if revealSignUpPassword}
+									<EyeOff size={20} aria-hidden="true" />
+								{:else}
+									<Eye size={20} aria-hidden="true" />
+								{/if}
+							</button>
+						</div>
+					</div>
 					<Button type="submit" variant="primary" pill disabled={loading}>
-						{guestSignup
-							? t(loading ? 'shared.authModal.sendingResetLink' : 'shared.emailConfirmation.send')
-							: t(loading ? 'shared.authModal.creatingAccount' : 'shared.authModal.createAccount')}
+						{t(loading ? 'shared.authModal.creatingAccount' : 'shared.authModal.createAccount')}
 					</Button>
 				</form>
 			{/if}
