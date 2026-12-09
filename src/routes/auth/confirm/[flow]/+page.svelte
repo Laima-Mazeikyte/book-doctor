@@ -14,14 +14,15 @@
 		setGuestPasswordSetupUser
 	} from '$lib/auth/emailConfirmation';
 	import { emailResendDeadline } from '$lib/auth/emailResendCooldown';
+	import { MIN_NEW_PASSWORD_LENGTH } from '$lib/auth/passwordPolicy';
 	import { getEmailConfirmationSession, getSupabase } from '$lib/supabase';
 	import { t } from '$lib/copy';
 	import { authModalRequestStore } from '$lib/stores/authModalRequest';
 
 	let { data }: PageProps = $props();
-	let screen = $state<
-		'loading' | 'invalid' | 'request' | 'inbox' | 'choose' | 'password' | 'recovery'
-	>('loading');
+	let screen = $state<'loading' | 'invalid' | 'request' | 'inbox' | 'password' | 'recovery'>(
+		'loading'
+	);
 	let email = $state('');
 	let password = $state('');
 	let confirmation = $state('');
@@ -54,7 +55,7 @@
 				if (session) {
 					setupUserId = session.user.id;
 					setGuestPasswordSetupUser(setupUserId);
-					screen = 'choose';
+					await openPasswordForm();
 					return;
 				}
 				if (flow === 'guest') {
@@ -65,7 +66,7 @@
 					const savedUserId = getGuestPasswordSetupUser();
 					if (savedUserId && user?.id === savedUserId && isVerifiedEmailUser(user)) {
 						setupUserId = savedUserId;
-						screen = 'choose';
+						await openPasswordForm();
 						return;
 					}
 					guestCanResend = user?.is_anonymous === true;
@@ -129,7 +130,7 @@
 			error = t('shared.resetPasswordPage.errorMismatch');
 			return;
 		}
-		if (password.length < 6) {
+		if (password.length < MIN_NEW_PASSWORD_LENGTH) {
 			error = t('shared.resetPasswordPage.errorWeak');
 			return;
 		}
@@ -208,9 +209,11 @@
 			{t(
 				screen === 'inbox'
 					? 'shared.emailConfirmation.title'
-					: screen === 'recovery'
-						? 'shared.authModal.resetPasswordTitle'
-						: 'shared.authModal.createAccount'
+					: screen === 'password'
+						? 'shared.emailConfirmation.choosePassword'
+						: screen === 'recovery'
+							? 'shared.authModal.resetPasswordTitle'
+							: 'shared.authModal.createAccount'
 			)}
 		</h1>
 		{#if error}<p class="confirmation__error" role="alert">{error}</p>{/if}
@@ -261,10 +264,6 @@
 			>
 				{t('shared.emailConfirmation.changeEmail')}
 			</Button>
-		{:else if screen === 'choose'}
-			<Button variant="primary" pill onclick={openPasswordForm}>
-				{t('shared.emailConfirmation.choosePassword')}
-			</Button>
 		{:else if screen === 'recovery'}
 			<p>{recoveryEmail}</p>
 			<Button variant="primary" pill disabled={busy} onclick={sendPasswordResetLink}>
@@ -277,7 +276,7 @@
 					id="guest-password"
 					type="password"
 					autocomplete="new-password"
-					minlength="6"
+					minlength={MIN_NEW_PASSWORD_LENGTH}
 					required
 					aria-describedby="guest-password-hint"
 					bind:this={passwordInput}
@@ -285,14 +284,14 @@
 					disabled={busy}
 				/>
 				<p id="guest-password-hint" class="typ-caption">
-					{t('shared.authModal.passwordRulesSignUp')}
+					{t('shared.authModal.passwordRulesSignUp', { minimum: MIN_NEW_PASSWORD_LENGTH })}
 				</p>
 				<label for="guest-password-confirm">{t('shared.resetPasswordPage.confirmPassword')}</label>
 				<input
 					id="guest-password-confirm"
 					type="password"
 					autocomplete="new-password"
-					minlength="6"
+					minlength={MIN_NEW_PASSWORD_LENGTH}
 					required
 					bind:value={confirmation}
 					disabled={busy}

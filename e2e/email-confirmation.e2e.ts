@@ -201,15 +201,19 @@ test('new signup and unconfirmed sign-in show the inbox screen with resend and a
 	await page.getByRole('button', { name: 'Join Unread', exact: true }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByLabel('Email', { exact: true }).fill(email);
-	await dialog.getByLabel('Password', { exact: true }).fill(password);
+	const signupPassword = dialog.getByLabel('Password', { exact: true });
+	await expect(signupPassword).toHaveAttribute('minlength', '8');
+	await signupPassword.fill('sevenxx');
+	await dialog.locator('form').getByRole('button', { name: 'Join Unread', exact: true }).click();
+	await expect(dialog.getByText('At least 8 characters.', { exact: true })).toBeVisible();
+	expect(fixture.state.signupRedirect).toBe('');
+	await signupPassword.fill(password);
 	await dialog.locator('form').getByRole('button', { name: 'Join Unread', exact: true }).click();
 
 	const heading = dialog.getByRole('heading', { name: 'Check your email' });
 	await expect(heading).toBeFocused();
 	await expect(
-		dialog.getByText(
-			`Look for a confirmation link at ${email}. Open it to finish creating your account.`
-		)
+		dialog.getByText(`Look for a confirmation link at ${email}.`, { exact: true })
 	).toBeVisible();
 	expect(fixture.state.signupRedirect).toBe(`${origin}/auth/confirm/signup`);
 	await expect(dialog.getByLabel('Password', { exact: true })).toHaveCount(0);
@@ -287,10 +291,17 @@ test('a guest can verify on another device and set a password for the same user'
 		await fixture.install(phone);
 		const mobile = await phone.newPage();
 		await mobile.goto(confirmationLink(fixture.state.guestRedirect, user(guestId), 'email_change'));
-		await expect(mobile.getByRole('button', { name: 'Choose a password' })).toBeVisible();
+		await expect(mobile.getByRole('heading', { name: 'Choose a password' })).toBeVisible();
+		await expect(mobile.getByLabel('Password', { exact: true })).toBeFocused();
 		await mobile.reload();
-		await mobile.getByRole('button', { name: 'Choose a password' }).click();
-		await mobile.getByLabel('Password', { exact: true }).fill(password);
+		const guestPassword = mobile.getByLabel('Password', { exact: true });
+		await expect(guestPassword).toBeFocused();
+		await expect(guestPassword).toHaveAttribute('minlength', '8');
+		await guestPassword.fill('sevenxx');
+		await mobile.getByLabel('Confirm password', { exact: true }).fill('sevenxx');
+		await mobile.getByRole('button', { name: 'Save password' }).click();
+		expect(fixture.state.passwordUpdates).toEqual([]);
+		await guestPassword.fill(password);
 		await mobile.getByLabel('Confirm password', { exact: true }).fill(password);
 		await mobile.getByRole('button', { name: 'Save password' }).click();
 		await expect(mobile).toHaveURL(`${origin}/rate`);
@@ -327,7 +338,6 @@ test('a guest with a stale session finishes password setup through a recovery li
 	fixture.state.requireRecentLogin = true;
 	await fixture.install(page.context());
 	await page.goto(confirmationLink(`${origin}/auth/confirm/guest`, user(guestId), 'email_change'));
-	await page.getByRole('button', { name: 'Choose a password' }).click();
 	await page.getByLabel('Password', { exact: true }).fill(password);
 	await page.getByLabel('Confirm password', { exact: true }).fill(password);
 	await page.getByRole('button', { name: 'Save password' }).click();
@@ -343,7 +353,10 @@ test('a guest with a stale session finishes password setup through a recovery li
 
 	fixture.state.requireRecentLogin = false;
 	await page.goto(confirmationLink(fixture.state.recoveryRedirect, user(guestId), 'recovery'));
-	await page.getByLabel('New password', { exact: true }).fill(password);
+	const newPassword = page.getByLabel('New password', { exact: true });
+	await expect(newPassword).toHaveAttribute('minlength', '8');
+	await expect(page.getByText('At least 8 characters.', { exact: true })).toBeVisible();
+	await newPassword.fill(password);
 	await page.getByLabel('Confirm password', { exact: true }).fill(password);
 	await page.getByRole('button', { name: 'Update password' }).click();
 	await expect(page).toHaveURL(`${origin}/rate`);
@@ -369,7 +382,7 @@ test('expired links offer a fresh signup link and direct a guest without its ses
 	await expect(
 		page.getByText('Open Unread in the browser where you started, then request a new link.')
 	).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Choose a password' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Save password' })).toHaveCount(0);
 	expect(fixture.state.passwordUpdates).toEqual([]);
 });
 
@@ -381,6 +394,6 @@ test('opening the guest return page while signed into another account cannot sta
 	await seedSession(page, user(readerId));
 	await page.goto(`${origin}/auth/confirm/guest`);
 	await expect(page.getByText('This confirmation link is invalid or has expired.')).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Choose a password' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Save password' })).toHaveCount(0);
 	expect(fixture.state.passwordUpdates).toEqual([]);
 });

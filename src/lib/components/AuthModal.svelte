@@ -14,6 +14,7 @@
 		setGuestPasswordSetupUser
 	} from '$lib/auth/emailConfirmation';
 	import { emailResendDeadline, startEmailResendCooldown } from '$lib/auth/emailResendCooldown';
+	import { MIN_NEW_PASSWORD_LENGTH } from '$lib/auth/passwordPolicy';
 	import { getSupabase } from '$lib/supabase';
 	import { authStore } from '$lib/stores/auth';
 	import { t } from '$lib/copy';
@@ -349,6 +350,10 @@
 				return;
 			}
 
+			if (signUpPassword.length < MIN_NEW_PASSWORD_LENGTH) {
+				error = t('shared.resetPasswordPage.errorWeak');
+				return;
+			}
 			const { data, error: err } = await supabase.auth.signUp({
 				email: address,
 				password: signUpPassword,
@@ -639,7 +644,7 @@
 								>{t('shared.authModal.password')}</label
 							>
 							<p id="auth-password-signup-hint" class="auth-modal__hint">
-								{t('shared.authModal.passwordRulesSignUp')}
+								{t('shared.authModal.passwordRulesSignUp', { minimum: MIN_NEW_PASSWORD_LENGTH })}
 							</p>
 							<div class="auth-modal__password-wrap">
 								<input
@@ -648,7 +653,7 @@
 									class="auth-modal__input auth-modal__input--with-toggle"
 									bind:value={signUpPassword}
 									required
-									minlength="6"
+									minlength={MIN_NEW_PASSWORD_LENGTH}
 									autocomplete="new-password"
 									aria-describedby="auth-password-signup-hint"
 									disabled={loading}
