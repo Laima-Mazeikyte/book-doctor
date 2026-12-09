@@ -17,12 +17,13 @@
 	import { authModalRequestStore } from '$lib/stores/authModalRequest';
 
 	let { data }: PageProps = $props();
-	let screen = $state<'loading' | 'invalid' | 'request' | 'inbox' | 'choose' | 'password'>(
-		'loading'
-	);
+	let screen = $state<
+		'loading' | 'invalid' | 'request' | 'inbox' | 'choose' | 'password' | 'recovery'
+	>('loading');
 	let email = $state('');
 	let password = $state('');
 	let confirmation = $state('');
+	let recoveryEmail = $state('');
 	let setupUserId: string | null = null;
 	let guestCanResend = $state(false);
 	let busy = $state(false);
@@ -147,6 +148,14 @@
 				return;
 			}
 			const { error: updateError } = await client.auth.updateUser({ password });
+			if (updateError?.code === 'reauthentication_needed') {
+				recoveryEmail = user.email;
+				password = '';
+				confirmation = '';
+				error = t('shared.resetPasswordPage.errorUpdateFailed');
+				screen = 'recovery';
+				return;
+			}
 			if (updateError) throw updateError;
 		} catch {
 			error = t('shared.emailConfirmation.passwordFailed');
@@ -162,6 +171,28 @@
 		await completeAuthSuccess().catch(() => {});
 		await goto(resolve('/rate'), { replaceState: true });
 	}
+
+	async function sendPasswordResetLink() {
+		if (busy) return;
+		error = '';
+		message = '';
+		busy = true;
+		try {
+			const client = getSupabase();
+			if (!client) throw new Error('Auth unavailable');
+			const redirectTo = new URL(resolve('/auth/reset-password'), window.location.origin).href;
+			const { error: resetError } = await client.auth.resetPasswordForEmail(recoveryEmail, {
+				redirectTo
+			});
+			if (resetError) throw resetError;
+			setGuestPasswordSetupUser(null);
+			message = t('shared.authModal.successResetEmailSent');
+		} catch {
+			error = t('shared.authModal.errorResetEmailFailed');
+		} finally {
+			busy = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -172,7 +203,13 @@
 <div class="confirmation">
 	<section class="confirmation__panel" aria-labelledby="confirmation-title">
 		<h1 id="confirmation-title" class="typ-h3">
-			{t(screen === 'inbox' ? 'shared.emailConfirmation.title' : 'shared.authModal.createAccount')}
+			{t(
+				screen === 'inbox'
+					? 'shared.emailConfirmation.title'
+					: screen === 'recovery'
+						? 'shared.authModal.resetPasswordTitle'
+						: 'shared.authModal.createAccount'
+			)}
 		</h1>
 		{#if error}<p class="confirmation__error" role="alert">{error}</p>{/if}
 		{#if message}<p role="status">{message}</p>{/if}
@@ -223,6 +260,11 @@
 		{:else if screen === 'choose'}
 			<Button variant="primary" pill onclick={openPasswordForm}>
 				{t('shared.emailConfirmation.choosePassword')}
+			</Button>
+		{:else if screen === 'recovery'}
+			<p>{recoveryEmail}</p>
+			<Button variant="primary" pill disabled={busy} onclick={sendPasswordResetLink}>
+				{t(busy ? 'shared.authModal.sendingResetLink' : 'shared.authModal.sendResetLink')}
 			</Button>
 		{:else if screen === 'password'}
 			<form onsubmit={savePassword}>

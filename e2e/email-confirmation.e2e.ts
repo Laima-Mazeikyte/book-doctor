@@ -78,6 +78,8 @@ function authFixture() {
 		resendCount: 0,
 		failResend: false,
 		readerConfirmed: false,
+		requireRecentLogin: false,
+		recoveryRedirect: '',
 		passwordUpdates: [] as { id: string; password: string }[]
 	};
 
@@ -110,6 +112,11 @@ function authFixture() {
 					? route.fulfill({ status: 429, json: { error_code: 'over_email_send_rate_limit' } })
 					: route.fulfill({ json: {} });
 			}
+			if (url.pathname === '/auth/v1/recover') {
+				expect(request.postDataJSON()).toMatchObject({ email });
+				state.recoveryRedirect = redirect;
+				return route.fulfill({ json: {} });
+			}
 			if (url.pathname === '/auth/v1/token') {
 				if (url.searchParams.get('grant_type') === 'password') {
 					const update = state.passwordUpdates.find(
@@ -137,6 +144,15 @@ function authFixture() {
 						state.guestRedirect = redirect;
 						state.pendingGuestEmail = body.email;
 					} else {
+						if (state.requireRecentLogin) {
+							return route.fulfill({
+								status: 400,
+								json: {
+									error_code: 'reauthentication_needed',
+									msg: 'Password update requires reauthentication'
+								}
+							});
+						}
 						state.passwordUpdates.push({ id: account.id, password: body.password });
 					}
 				}
@@ -275,6 +291,36 @@ test('a guest can verify on another device and set a password for the same user'
 	} finally {
 		await freshBrowser.close();
 	}
+});
+
+test('a guest with a stale session finishes password setup through a recovery link', async ({
+	page
+}) => {
+	const fixture = authFixture();
+	fixture.state.requireRecentLogin = true;
+	await fixture.install(page.context());
+	await page.goto(confirmationLink(`${origin}/auth/confirm/guest`, user(guestId), 'email_change'));
+	await page.getByRole('button', { name: 'Choose a password' }).click();
+	await page.getByLabel('Password', { exact: true }).fill(password);
+	await page.getByLabel('Confirm password', { exact: true }).fill(password);
+	await page.getByRole('button', { name: 'Save password' }).click();
+	await expect(page.getByRole('heading', { name: 'Reset password' })).toBeVisible();
+	expect(fixture.state.recoveryRedirect).toBe('');
+	expect(fixture.state.passwordUpdates).toEqual([]);
+
+	await page.getByRole('button', { name: 'Send reset link' }).click();
+	await expect(page.getByRole('status')).toHaveText(
+		'If an account exists for that email, you’ll get reset instructions shortly.'
+	);
+	expect(fixture.state.recoveryRedirect).toBe(`${origin}/auth/reset-password`);
+
+	fixture.state.requireRecentLogin = false;
+	await page.goto(confirmationLink(fixture.state.recoveryRedirect, user(guestId), 'recovery'));
+	await page.getByLabel('New password', { exact: true }).fill(password);
+	await page.getByLabel('Confirm password', { exact: true }).fill(password);
+	await page.getByRole('button', { name: 'Update password' }).click();
+	await expect(page).toHaveURL(`${origin}/rate`);
+	expect(fixture.state.passwordUpdates).toEqual([{ id: guestId, password }]);
 });
 
 test('expired links offer a fresh signup link and direct a guest without its session to the original browser', async ({

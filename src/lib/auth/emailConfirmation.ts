@@ -13,7 +13,9 @@ export function emailConfirmationRedirect(flow: EmailConfirmationFlow): string {
 	return new URL(emailConfirmationPath(flow), window.location.origin).href;
 }
 
-export function isVerifiedEmailUser(user: User | null | undefined): user is User {
+export function isVerifiedEmailUser(
+	user: User | null | undefined
+): user is User & { email: string; email_confirmed_at: string } {
 	return !!user?.email && !!user.email_confirmed_at && user.is_anonymous !== true;
 }
 
